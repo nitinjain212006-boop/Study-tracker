@@ -1,0 +1,180 @@
+{% extends "app_base.html" %}
+{% load static %}
+{% block title %}{{ room.name }} — Study Room{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <!-- Header -->
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-mono-num text-[11px] uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-st-black text-white">Room {{ room.code }}</span>
+        {% if room.subject %}
+        <span class="font-mono-num text-xs text-st-grey">{{ room.subject }}</span>
+        {% endif %}
+      </div>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-1">{{ room.name }}</h1>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" id="btn-copy-room-link" data-room-url="{{ room_share_url }}" class="px-3.5 py-2 rounded-xl bg-white border border-st-border text-xs font-mono-num font-semibold hover:border-st-black transition">
+        Copy Room Link
+      </button>
+      <form method="post" action="{% url 'room_leave' room.code %}">
+        {% csrf_token %}
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-white border border-st-border text-xs font-medium hover:border-st-black transition">
+          Leave
+        </button>
+      </form>
+      {% if room.host_id == request.user.id %}
+      <form method="post" action="{% url 'room_close' room.code %}" onsubmit="return confirm('Close this study room for everyone?');">
+        {% csrf_token %}
+        <button type="submit" class="px-3.5 py-2 rounded-xl border border-st-red text-st-red bg-white text-xs font-semibold hover:bg-red-50 transition">
+          Close Room
+        </button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Hidden CSRF token for JS fetch requests -->
+  <form class="hidden">{% csrf_token %}</form>
+
+  <!-- Main Workspace -->
+  <div class="grid lg:grid-cols-12 gap-6 items-start">
+    <!-- Left Column: Synced Timer + My Task -->
+    <div class="lg:col-span-7 space-y-6">
+      <div class="st-card p-6 sm:p-8 dot-matrix">
+        <!-- Mode Selector -->
+        <div class="flex justify-center">
+          <div class="inline-flex p-1 rounded-xl bg-st-bg border border-st-border gap-1">
+            <button type="button" data-room-mode="focus" class="room-mode-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition">Focus</button>
+            <button type="button" data-room-mode="short_break" class="room-mode-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition">Short Break</button>
+            <button type="button" data-room-mode="long_break" class="room-mode-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition">Long Break</button>
+          </div>
+        </div>
+
+        <!-- Circular Progress & Digital Countdown -->
+        <div class="relative w-64 h-64 sm:w-72 sm:h-72 mx-auto my-8 flex items-center justify-center">
+          <svg class="w-full h-full -rotate-90" viewBox="0 0 264 264">
+            <circle cx="132" cy="132" r="120" fill="white" stroke="#E2E2DC" stroke-width="6" />
+            <circle id="room-timer-ring" cx="132" cy="132" r="120" fill="none" stroke="#E53935" stroke-width="6" stroke-linecap="round" class="timer-ring-progress" />
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+            <span id="room-mode-label" class="font-mono-num text-[11px] uppercase tracking-widest text-st-grey">FOCUS SESSION</span>
+            <div id="room-timer-display" class="font-mono-num text-5xl sm:text-6xl font-bold tracking-tight mt-2 text-st-black">25:00</div>
+            <span id="room-round-label" class="font-mono-num text-xs text-st-grey mt-3">Round #{{ room.round_number }} &middot; {{ room.get_timer_status_display }}</span>
+          </div>
+        </div>
+
+        <!-- Host Controls / Guest Sync Status -->
+        {% if room.host_id == request.user.id %}
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <button type="button" id="btn-room-start" class="px-8 py-3.5 rounded-xl bg-st-red text-white font-semibold text-sm hover:opacity-90 transition shadow-sm min-w-[140px]">
+            Start Timer
+          </button>
+          <button type="button" id="btn-room-pause" class="hidden px-8 py-3.5 rounded-xl bg-st-black text-white font-semibold text-sm hover:opacity-90 transition min-w-[140px]">
+            Pause
+          </button>
+          <button type="button" id="btn-room-reset" class="px-4 py-3.5 rounded-xl bg-white border border-st-border text-sm font-medium hover:border-st-black transition">
+            Reset
+          </button>
+        </div>
+        {% else %}
+        <div class="text-center">
+          <span class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-st-border text-xs font-mono-num text-st-grey">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            Synced live with host @{{ room.host.username }}
+          </span>
+        </div>
+        {% endif %}
+
+        <!-- My Focus Goal in This Room -->
+        <form id="room-task-form" class="mt-8 pt-6 border-t border-st-border bg-white/90 rounded-xl p-4 flex flex-col sm:flex-row gap-2.5">
+          <input type="text" id="room-task-input" value="{{ member.current_task }}" maxlength="160" placeholder="What are you working on in this session?" class="st-input text-sm" />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-st-black text-white text-xs font-semibold hover:bg-st-red transition shrink-0">
+            Update Task
+          </button>
+        </form>
+      </div>
+
+      <!-- Study Chat & Quick Reactions -->
+      <div class="st-card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-display font-bold text-base">Room Feed &amp; Reactions</h2>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-reaction="🔥 Keep going!" class="px-2.5 py-1 rounded-lg bg-st-bg border border-st-border text-xs hover:border-st-black transition">🔥 Keep going</button>
+            <button type="button" data-reaction="💪 Locked in" class="px-2.5 py-1 rounded-lg bg-st-bg border border-st-border text-xs hover:border-st-black transition">💪 Locked in</button>
+            <button type="button" data-reaction="☕ Break soon" class="px-2.5 py-1 rounded-lg bg-st-bg border border-st-border text-xs hover:border-st-black transition">☕ Break</button>
+            <button type="button" data-reaction="👏 Great round!" class="px-2.5 py-1 rounded-lg bg-st-bg border border-st-border text-xs hover:border-st-black transition">👏 Great round</button>
+          </div>
+        </div>
+
+        <div id="room-messages-list" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+
+        <form id="room-chat-form" class="flex gap-2 pt-2 border-t border-st-border">
+          <input type="text" id="room-chat-input" maxlength="300" placeholder="Send a quick note to the room..." class="st-input text-sm" />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-st-black text-white text-xs font-semibold hover:bg-st-red transition shrink-0">
+            Send
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Right Column: Live Members & Invite Friends -->
+    <div class="lg:col-span-5 space-y-6">
+      <div class="st-card p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display font-bold text-base">Studying Together</h2>
+          <span id="room-online-count" class="font-mono-num text-xs text-st-grey">1 online</span>
+        </div>
+        <div id="room-members-list" class="space-y-2.5"></div>
+      </div>
+
+      <div class="st-card p-5 space-y-4">
+        <div>
+          <h2 class="font-display font-bold text-base">Invite Friends to Room</h2>
+          <p class="text-xs text-st-grey mt-0.5">Send an instant room invite notification to your friends.</p>
+        </div>
+        {% if friends %}
+        <div class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+          {% for f in friends %}
+          <div class="flex items-center justify-between gap-2 p-3 rounded-xl border border-st-border">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-8 h-8 rounded-full bg-st-black text-white font-mono-num text-[11px] font-semibold flex items-center justify-center shrink-0">
+                {{ f.profile.initials }}
+              </span>
+              <div class="min-w-0">
+                <p class="text-sm font-medium truncate">{{ f.user.get_full_name|default:f.user.username }}</p>
+                <p class="text-[11px] font-mono-num text-st-grey truncate">@{{ f.user.username }}</p>
+              </div>
+            </div>
+            <button type="button" data-invite-user="{{ f.user.id }}" class="px-3 py-1.5 rounded-lg bg-st-bg border border-st-border text-xs font-semibold hover:border-st-black transition shrink-0">
+              Invite
+            </button>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-xs text-st-grey">
+          No accepted friends yet. <a href="{% url 'friends' %}" class="text-st-red hover:underline">Add friends</a> or share the room link above!
+        </p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="room-initial-state" type="application/json">{{ initial_state_json|safe }}</script>
+<script id="room-endpoints" type="application/json">
+{
+  "stateUrl": "{% url 'api_room_state' room.code %}",
+  "timerUrl": "{% url 'api_room_timer' room.code %}",
+  "taskUrl": "{% url 'api_room_task' room.code %}",
+  "inviteUrl": "{% url 'api_room_invite' room.code %}",
+  "messageUrl": "{% url 'api_room_message' room.code %}",
+  "completeUrl": "{% url 'api_room_complete' room.code %}",
+  "roomsUrl": "{% url 'rooms' %}"
+}
+</script>
+<script src="{% static 'js/study_room.js' %}"></script>
+{% endblock %}

@@ -7,10 +7,21 @@
       <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Accountability Network</p>
       <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Friends &amp; Live Study Status</h1>
     </div>
-    <form method="get" class="flex gap-2">
-      <input type="text" name="q" value="{{ query }}" placeholder="Search students..." class="st-input sm:w-64 text-sm" />
-      <button type="submit" class="px-4 py-2 rounded-xl bg-st-black text-white text-sm font-semibold hover:bg-st-red transition">Search</button>
-    </form>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" id="btn-copy-invite" data-invite-url="{{ invite_url }}" class="px-3.5 py-2 rounded-xl bg-white border border-st-border text-xs font-mono-num font-semibold hover:border-st-black transition">
+        Copy Invite Link
+      </button>
+      <form method="get" class="flex gap-2">
+        <input type="text" name="q" value="{{ query }}" placeholder="Search students..." class="st-input sm:w-64 text-sm" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-st-black text-white text-sm font-semibold hover:bg-st-red transition">Search</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Live Refresh Prompt when request count changes -->
+  <div id="friends-refresh-banner" class="hidden p-3.5 rounded-xl bg-white border border-st-black flex items-center justify-between gap-3">
+    <p class="text-xs font-medium">Friend requests updated! Refresh to view new requests.</p>
+    <a href="{% url 'friends' %}" class="px-3 py-1.5 rounded-lg bg-st-black text-white text-xs font-semibold hover:bg-st-red transition">Refresh</a>
   </div>
 
   <!-- Incoming Friend Requests -->
@@ -47,6 +58,32 @@
   </div>
   {% endif %}
 
+  <!-- Outgoing / Sent Friend Requests -->
+  {% if outgoing_requests %}
+  <div class="st-card p-5">
+    <h2 class="font-display font-bold text-base mb-3">Sent Friend Requests</h2>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      {% for req in outgoing_requests %}
+      <div class="p-3.5 rounded-xl bg-st-bg border border-st-border flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-9 h-9 rounded-full bg-st-black text-white font-mono-num text-xs font-semibold flex items-center justify-center shrink-0">
+            {{ req.to_user.profile.initials }}
+          </span>
+          <div class="min-w-0">
+            <p class="text-sm font-semibold truncate">{{ req.to_user.get_full_name|default:req.to_user.username }}</p>
+            <p class="text-xs font-mono-num text-st-grey">@{{ req.to_user.username }} &middot; Pending</p>
+          </div>
+        </div>
+        <form method="post" action="{% url 'friend_cancel' req.id %}" class="shrink-0">
+          {% csrf_token %}
+          <button type="submit" class="px-3 py-1.5 rounded-lg border border-st-border bg-white text-xs font-medium hover:border-st-red hover:text-st-red transition">Cancel</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   <!-- Friends List with Live Status & Nudge -->
   <div class="grid lg:grid-cols-12 gap-6 items-start">
     <div class="lg:col-span-8 space-y-4">
@@ -61,14 +98,14 @@
       {% if friends %}
       <div class="grid sm:grid-cols-2 gap-4">
         {% for f in friends %}
-        <div class="st-card p-5 flex flex-col justify-between gap-4">
+        <div class="st-card p-5 flex flex-col justify-between gap-4" data-friend-card="{{ f.user.id }}">
           <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
               <div class="relative shrink-0">
                 <span class="w-11 h-11 rounded-full bg-st-black text-white font-mono-num text-xs font-semibold flex items-center justify-center">
                   {{ f.profile.initials }}
                 </span>
-                <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white {% if f.profile.is_studying %}bg-emerald-500{% else %}bg-zinc-400{% endif %}"></span>
+                <span data-friend-dot class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white {% if f.profile.is_studying %}bg-emerald-500{% else %}bg-zinc-400{% endif %}"></span>
               </div>
               <div class="min-w-0">
                 <p class="font-semibold text-sm truncate">{{ f.user.get_full_name|default:f.user.username }}</p>
@@ -84,25 +121,21 @@
           <div class="p-3 rounded-xl bg-st-bg/60 border border-st-border text-xs space-y-2">
             <div class="flex items-center justify-between">
               <span class="font-mono-num uppercase text-st-grey">Status</span>
-              {% if f.profile.is_studying %}
-              <span class="font-mono-num font-semibold text-emerald-700">Studying ({{ f.profile.current_study_minutes }}m)</span>
-              {% else %}
-              <span class="font-mono-num text-st-grey">Offline</span>
-              {% endif %}
+              <span data-friend-status class="font-mono-num {% if f.profile.is_studying %}font-semibold text-emerald-700{% else %}text-st-grey{% endif %}">
+                {% if f.profile.is_studying %}Studying ({{ f.profile.current_study_minutes }}m){% else %}Offline{% endif %}
+              </span>
             </div>
-            {% if f.profile.is_studying and f.profile.current_subject %}
-            <div class="flex items-center justify-between">
+            <div data-friend-subject-row class="flex items-center justify-between {% if not f.profile.is_studying or not f.profile.current_subject %}hidden{% endif %}">
               <span class="font-mono-num uppercase text-st-grey">Subject</span>
-              <span class="font-medium truncate max-w-[150px]">{{ f.profile.current_subject }}</span>
+              <span data-friend-subject class="font-medium truncate max-w-[150px]">{{ f.profile.current_subject }}</span>
             </div>
-            {% endif %}
             <div>
               <div class="flex items-center justify-between mb-1">
                 <span class="font-mono-num uppercase text-st-grey">Daily Progress</span>
-                <span class="font-mono-num">{{ f.today_minutes }} / {{ f.daily_goal_minutes }}m</span>
+                <span data-friend-progress-text class="font-mono-num">{{ f.today_minutes }} / {{ f.daily_goal_minutes }}m</span>
               </div>
               <div class="st-progress-track h-1.5">
-                <div class="st-progress-fill h-full" style="width: {{ f.daily_pct }}%;"></div>
+                <div data-friend-progress-bar class="st-progress-fill h-full" style="width: {{ f.daily_pct }}%;"></div>
               </div>
             </div>
             {% if f.last_session %}
@@ -165,4 +198,83 @@
     </div>
   </div>
 </div>
+
+<script>
+  (function () {
+    const copyBtn = document.getElementById('btn-copy-invite');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        const url = copyBtn.dataset.inviteUrl;
+        try {
+          await navigator.clipboard.writeText(url);
+          const orig = copyBtn.textContent;
+          copyBtn.textContent = 'Copied Link!';
+          setTimeout(() => { copyBtn.textContent = orig; }, 2000);
+        } catch (e) {
+          window.prompt('Copy your invite link:', url);
+        }
+      });
+    }
+
+    const FRIENDS_LIVE_URL = "{% url 'api_friends_live' %}";
+    const initialIncoming = {{ incoming_requests|length }};
+    const initialOutgoing = {{ outgoing_requests|length }};
+    const initialFriendsCount = {{ friends|length }};
+    const refreshBanner = document.getElementById('friends-refresh-banner');
+
+    async function pollFriends() {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(FRIENDS_LIVE_URL, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok) return;
+
+        if (
+          data.incoming_count !== initialIncoming ||
+          data.outgoing_count !== initialOutgoing ||
+          data.friends.length !== initialFriendsCount
+        ) {
+          if (refreshBanner) refreshBanner.classList.remove('hidden');
+        }
+
+        data.friends.forEach((f) => {
+          const card = document.querySelector(`[data-friend-card="${f.user_id}"]`);
+          if (!card) return;
+          const dot = card.querySelector('[data-friend-dot]');
+          const statusEl = card.querySelector('[data-friend-status]');
+          const subjRow = card.querySelector('[data-friend-subject-row]');
+          const subjEl = card.querySelector('[data-friend-subject]');
+          const progText = card.querySelector('[data-friend-progress-text]');
+          const progBar = card.querySelector('[data-friend-progress-bar]');
+
+          if (dot) {
+            dot.classList.toggle('bg-emerald-500', f.is_studying);
+            dot.classList.toggle('bg-zinc-400', !f.is_studying);
+          }
+          if (statusEl) {
+            statusEl.textContent = f.is_studying ? `Studying (${f.current_study_minutes}m)` : 'Offline';
+            statusEl.classList.toggle('font-semibold', f.is_studying);
+            statusEl.classList.toggle('text-emerald-700', f.is_studying);
+            statusEl.classList.toggle('text-st-grey', !f.is_studying);
+          }
+          if (subjRow && subjEl) {
+            if (f.is_studying && f.current_subject) {
+              subjEl.textContent = f.current_subject;
+              subjRow.classList.remove('hidden');
+            } else {
+              subjRow.classList.add('hidden');
+            }
+          }
+          if (progText) progText.textContent = `${f.today_minutes} / ${f.daily_goal_minutes}m`;
+          if (progBar) progBar.style.width = `${f.daily_pct}%`;
+        });
+      } catch (err) {
+        // Ignore transient errors
+      }
+    }
+
+    setInterval(pollFriends, 4500);
+  })();
+</script>
 {% endblock %}

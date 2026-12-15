@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import Comment, CommunityPost, Task, UserProfile
+from .models import Comment, CommunityPost, StudyRoom, Task, UserProfile
 
 
 class RegisterForm(UserCreationForm):
@@ -75,3 +75,9 @@ class CommentForm(forms.ModelForm):
         widgets = {
             'content': forms.TextInput(attrs={'placeholder': 'Write an encouraging comment...'}),
         }
+
+
+class StudyRoomForm(forms.ModelForm):
+    class Meta:
+        model = StudyRoom
+        fields = ('name', 'subject', 'focus_duration', 'short_break_duration', 'long_break_duration')

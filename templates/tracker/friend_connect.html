@@ -1,0 +1,40 @@
+{% extends "app_base.html" %}
+{% block title %}Connect With @{{ target.username }} — Study Tracker{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto mt-8 st-card p-6 sm:p-8 space-y-6 text-center">
+  <span class="w-16 h-16 rounded-full bg-st-black text-white font-mono-num text-lg font-bold flex items-center justify-center mx-auto">
+    {{ target.profile.initials }}
+  </span>
+  <div>
+    <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Friend Invite</p>
+    <h1 class="font-display text-2xl font-bold mt-1">{{ target.get_full_name|default:target.username }}</h1>
+    <p class="font-mono-num text-xs text-st-grey mt-0.5">@{{ target.username }} &middot; {{ target.profile.major_or_goal|default:"Student" }}</p>
+    {% if target.profile.bio %}
+    <p class="text-sm text-st-grey mt-3">{{ target.profile.bio }}</p>
+    {% endif %}
+  </div>
+
+  {% if existing and existing.status == 'pending' and existing.from_user_id == request.user.id %}
+  <div class="p-3.5 rounded-xl bg-st-bg border border-st-border text-sm text-st-grey">
+    Friend request already sent to @{{ target.username }}. Waiting for them to accept!
+  </div>
+  <a href="{% url 'friends' %}" class="inline-block px-5 py-2.5 rounded-xl bg-st-black text-white text-sm font-semibold hover:bg-st-red transition">
+    Go to Friends
+  </a>
+  {% else %}
+  <form method="post" class="flex flex-col sm:flex-row justify-center gap-3">
+    {% csrf_token %}
+    <button type="submit" class="px-6 py-3 rounded-xl bg-st-red text-white text-sm font-semibold hover:opacity-90 transition">
+      {% if existing and existing.status == 'pending' and existing.from_user_id == target.id %}
+      Accept Friend Request
+      {% else %}
+      Send Friend Request
+      {% endif %}
+    </button>
+    <a href="{% url 'friends' %}" class="px-6 py-3 rounded-xl bg-white border border-st-border text-sm font-medium hover:border-st-black transition">
+      Back to Friends
+    </a>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

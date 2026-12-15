@@ -1,13 +1,19 @@
 import json
+from datetime import timedelta
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import (
     CommunityPost,
     Friendship,
     Notification,
     StudyGoal,
+    StudyRoom,
+    StudyRoomInvite,
+    StudyRoomMember,
+    StudyRoomMessage,
     StudySession,
     Task,
 )
@@ -205,3 +211,154 @@ class StudyTrackerAppTests(TestCase):
                 notification_type='nudge',
             ).exists()
         )
+
+    def test_outgoing_friend_request_cancel_reverse_accept_and_connect_link(self):
+        # Alice sends request to Bob and checks outgoing_requests + cancel
+        self.client.force_login(self.user_a)
+        self.client.post(reverse('friend_request', args=[self.user_b.id]))
+        res = self.client.get(reverse('friends'))
+        self.assertContains(res, 'Sent Friend Requests')
+        friendship = Friendship.objects.get(from_user=self.user_a, to_user=self.user_b)
+
+        cancel_res = self.client.post(reverse('friend_cancel', args=[friendship.id]))
+        self.assertEqual(cancel_res.status_code, 302)
+        self.assertFalse(Friendship.objects.filter(id=friendship.id).exists())
+
+        # Alice sends again; Bob sends back -> auto-accepts
+        self.client.post(reverse('friend_request', args=[self.user_b.id]))
+        self.client.force_login(self.user_b)
+        self.client.post(reverse('friend_request', args=[self.user_a.id]))
+        friendship = Friendship.objects.get(from_user=self.user_a, to_user=self.user_b)
+        self.assertEqual(friendship.status, 'accepted')
+
+        # Charlie registers with ?next=/friends/connect/alice/ and connects
+        self.client.logout()
+        charlie_reg = self.client.post(
+            reverse('register'),
+            {
+                'username': 'charlie2',
+                'first_name': 'Charlie',
+                'last_name': 'Park',
+                'email': 'charlie2@example.com',
+                'password1': 'ComplexPass987!',
+                'password2': 'ComplexPass987!',
+                'next': reverse('friend_connect', args=['alice']),
+            },
+        )
+        self.assertEqual(charlie_reg.status_code, 302)
+        self.assertEqual(charlie_reg.url, reverse('friend_connect', args=['alice']))
+        connect_post = self.client.post(reverse('friend_connect', args=['alice']))
+        self.assertEqual(connect_post.status_code, 302)
+        self.assertTrue(
+            Friendship.objects.filter(
+                from_user__username='charlie2', to_user=self.user_a, status='pending'
+            ).exists()
+        )
+
+    def test_live_polling_and_shared_study_room_lifecycle(self):
+        # Become friends first
+        Friendship.objects.create(from_user=self.user_a, to_user=self.user_b, status='accepted')
+
+        # Alice creates a Study Room
+        self.client.force_login(self.user_a)
+        create_res = self.client.post(
+            reverse('rooms'),
+            {
+                'action': 'create',
+                'name': 'Finals Crunch',
+                'subject': 'Algorithms',
+                'focus_duration': 25,
+                'short_break_duration': 5,
+                'long_break_duration': 15,
+            },
+        )
+        self.assertEqual(create_res.status_code, 302)
+        room = StudyRoom.objects.get(host=self.user_a, name='Finals Crunch')
+        self.assertTrue(StudyRoomMember.objects.filter(room=room, user=self.user_a).exists())
+
+        # Alice invites Bob
+        inv_res = self.client.post(
+            reverse('api_room_invite', args=[room.code]),
+            data=json.dumps({'user_id': self.user_b.id}),
+            content_type='application/json',
+        )
+        self.assertEqual(inv_res.status_code, 200)
+        self.assertTrue(inv_res.json()['ok'])
+        invite = StudyRoomInvite.objects.get(room=room, recipient=self.user_b, status='pending')
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.user_b, notification_type='room_invite'
+            ).exists()
+        )
+
+        # Bob sees live summary & friends live API, then accepts invite
+        self.client.force_login(self.user_b)
+        summary_res = self.client.get(reverse('api_live_summary'))
+        self.assertEqual(summary_res.status_code, 200)
+        self.assertEqual(summary_res.json()['pending_room_invites_count'], 1)
+
+        friends_live = self.client.get(reverse('api_friends_live'))
+        self.assertEqual(friends_live.status_code, 200)
+        self.assertEqual(len(friends_live.json()['friends']), 1)
+
+        accept_res = self.client.post(
+            reverse('room_respond_invite', args=[invite.id]),
+            {'decision': 'accept'},
+        )
+        self.assertEqual(accept_res.status_code, 302)
+        self.assertTrue(StudyRoomMember.objects.filter(room=room, user=self.user_b).exists())
+
+        # Bob cannot control host timer (403)
+        non_host_timer = self.client.post(
+            reverse('api_room_timer', args=[room.code]),
+            data=json.dumps({'action': 'start'}),
+            content_type='application/json',
+        )
+        self.assertEqual(non_host_timer.status_code, 403)
+
+        # Bob updates task and sends a reaction
+        task_res = self.client.post(
+            reverse('api_room_task', args=[room.code]),
+            data=json.dumps({'current_task': 'Dynamic Programming'}),
+            content_type='application/json',
+        )
+        self.assertEqual(task_res.status_code, 200)
+        msg_res = self.client.post(
+            reverse('api_room_message', args=[room.code]),
+            data=json.dumps({'message_type': 'reaction', 'content': '🔥 Keep going!'}),
+            content_type='application/json',
+        )
+        self.assertEqual(msg_res.status_code, 200)
+        self.assertTrue(StudyRoomMessage.objects.filter(room=room, sender=self.user_b).exists())
+
+        # Alice starts timer -> simulates completion -> both users log session idempotently
+        self.client.force_login(self.user_a)
+        start_res = self.client.post(
+            reverse('api_room_timer', args=[room.code]),
+            data=json.dumps({'action': 'start'}),
+            content_type='application/json',
+        )
+        self.assertEqual(start_res.status_code, 200)
+        self.assertEqual(start_res.json()['room']['timer_status'], 'running')
+
+        # Simulate elapsed 26 minutes
+        room.refresh_from_db()
+        room.timer_started_at = timezone.now() - timedelta(minutes=26)
+        room.save(update_fields=['timer_started_at'])
+
+        state_res = self.client.get(reverse('api_room_state', args=[room.code]))
+        self.assertEqual(state_res.status_code, 200)
+        self.assertEqual(state_res.json()['room']['timer_status'], 'idle')
+        self.assertTrue(state_res.json()['room']['needs_session_log'])
+
+        log1 = self.client.post(reverse('api_room_complete', args=[room.code]))
+        self.assertTrue(log1.json()['logged'])
+        log2 = self.client.post(reverse('api_room_complete', args=[room.code]))
+        self.assertFalse(log2.json()['logged'])
+        self.assertEqual(StudySession.objects.filter(user=self.user_a).count(), 1)
+
+        # Alice closes room
+        close_res = self.client.post(reverse('room_close', args=[room.code]))
+        self.assertEqual(close_res.status_code, 302)
+        room.refresh_from_db()
+        self.assertFalse(room.is_active)

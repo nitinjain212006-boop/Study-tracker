@@ -1,4 +1,6 @@
 from datetime import timedelta
+import secrets
+import string
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -212,12 +214,13 @@ class Friendship(models.Model):
 
 
 class Notification(models.Model):
-    """Motivational nudges, friend activity, and system alerts."""
+    """Motivational nudges, friend activity, room invites, and system alerts."""
 
     TYPE_CHOICES = [
         ('nudge', 'Nudge'),
         ('friend_request', 'Friend Request'),
         ('friend_accept', 'Friend Accepted'),
+        ('room_invite', 'Study Room Invite'),
         ('encourage', 'Encouragement'),
         ('comment', 'Comment'),
         ('system', 'System'),
@@ -233,6 +236,7 @@ class Notification(models.Model):
     )
     notification_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='nudge')
     message = models.CharField(max_length=280)
+    target_url = models.CharField(max_length=200, blank=True)
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -241,6 +245,175 @@ class Notification(models.Model):
 
     def __str__(self):
         return f'To {self.recipient.username}: {self.message[:40]}'
+
+
+def generate_room_code():
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    return ''.join(secrets.choice(alphabet) for _ in range(8))
+
+
+class StudyRoom(models.Model):
+    """Shared Pomodoro study room with server-synced countdown timer."""
+
+    MODE_CHOICES = [
+        ('focus', 'Focus'),
+        ('short_break', 'Short Break'),
+        ('long_break', 'Long Break'),
+    ]
+    STATUS_CHOICES = [
+        ('idle', 'Idle'),
+        ('running', 'Running'),
+        ('paused', 'Paused'),
+    ]
+
+    code = models.CharField(max_length=12, unique=True, default=generate_room_code)
+    name = models.CharField(max_length=100)
+    subject = models.CharField(max_length=120, blank=True)
+    host = models.ForeignKey(User, on_delete=models.CASCADE, related_name='hosted_rooms')
+    is_active = models.BooleanField(default=True)
+
+    timer_mode = models.CharField(max_length=15, choices=MODE_CHOICES, default='focus')
+    focus_duration = models.PositiveIntegerField(
+        default=25,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
+    )
+    short_break_duration = models.PositiveIntegerField(
+        default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(45)],
+    )
+    long_break_duration = models.PositiveIntegerField(
+        default=15,
+        validators=[MinValueValidator(1), MaxValueValidator(60)],
+    )
+    timer_status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='idle')
+    timer_started_at = models.DateTimeField(null=True, blank=True)
+    remaining_seconds_at_pause = models.PositiveIntegerField(default=25 * 60)
+    round_number = models.PositiveIntegerField(default=1)
+    last_completed_round = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.name} ({self.code})'
+
+    def duration_minutes_for_mode(self, mode=None):
+        m = mode or self.timer_mode
+        if m == 'short_break':
+            return self.short_break_duration
+        if m == 'long_break':
+            return self.long_break_duration
+        return self.focus_duration
+
+    def duration_seconds_for_mode(self, mode=None):
+        return self.duration_minutes_for_mode(mode) * 60
+
+    def get_remaining_seconds(self, now=None):
+        if self.timer_status == 'running' and self.timer_started_at:
+            now = now or timezone.now()
+            elapsed = max(0, int((now - self.timer_started_at).total_seconds()))
+            return max(0, self.remaining_seconds_at_pause - elapsed)
+        if self.timer_status == 'paused':
+            return self.remaining_seconds_at_pause
+        return self.duration_seconds_for_mode()
+
+    def sync_timer_if_finished(self, now=None):
+        """Transition a running timer to idle when its countdown reaches 0."""
+        if self.timer_status != 'running' or not self.timer_started_at:
+            return False
+        now = now or timezone.now()
+        remaining = self.get_remaining_seconds(now=now)
+        if remaining > 0:
+            return False
+
+        completed_mode = self.timer_mode
+        if completed_mode == 'focus':
+            self.last_completed_round = self.round_number
+        self.timer_status = 'idle'
+        self.timer_started_at = None
+        self.remaining_seconds_at_pause = self.duration_seconds_for_mode(completed_mode)
+        self.save(
+            update_fields=[
+                'last_completed_round',
+                'timer_status',
+                'timer_started_at',
+                'remaining_seconds_at_pause',
+            ]
+        )
+        return True
+
+
+class StudyRoomMember(models.Model):
+    """Active participant inside a shared StudyRoom."""
+
+    room = models.ForeignKey(StudyRoom, on_delete=models.CASCADE, related_name='members')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='room_memberships')
+    current_task = models.CharField(max_length=160, blank=True)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    last_logged_round = models.PositiveIntegerField(default=0)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('room', 'user')
+        ordering = ['joined_at']
+
+    def is_online(self, now=None):
+        now = now or timezone.now()
+        return (now - self.last_seen_at).total_seconds() <= 35
+
+    def __str__(self):
+        return f'{self.user.username} in {self.room.code}'
+
+
+class StudyRoomInvite(models.Model):
+    """Invitation sent from one friend to another to join a StudyRoom."""
+
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('accepted', 'Accepted'),
+        ('declined', 'Declined'),
+    ]
+
+    room = models.ForeignKey(StudyRoom, on_delete=models.CASCADE, related_name='invites')
+    sender = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sent_room_invites')
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name='received_room_invites')
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.sender.username} -> {self.recipient.username} ({self.room.code})'
+
+
+class StudyRoomMessage(models.Model):
+    """Chat messages, quick reactions, and timer events in a StudyRoom."""
+
+    TYPE_CHOICES = [
+        ('chat', 'Chat'),
+        ('reaction', 'Reaction'),
+        ('system', 'System'),
+    ]
+
+    room = models.ForeignKey(StudyRoom, on_delete=models.CASCADE, related_name='messages')
+    sender = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='room_messages',
+    )
+    message_type = models.CharField(max_length=10, choices=TYPE_CHOICES, default='chat')
+    content = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f'[{self.room.code}] {self.content[:40]}'
 
 
 @receiver(post_save, sender=User)

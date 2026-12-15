@@ -1,0 +1,41 @@
+STUDY TRACKER - PERMANENT HOSTING PREPARATION SUMMARY
+=====================================================
+
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+| File / Item        | Action        | What I Did / Made                        | Why                                        |
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+| .venv              | Updated       | Installed gunicorn, whitenoise,          | Needed to run a production web server,     |
+|                    |               | dj-database-url, and psycopg[binary].    | serve CSS/JS, and connect to Postgres.     |
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+| requirements.txt   | Created       | Listed Django, gunicorn, whitenoise,     | Lets hosting platforms install all needed  |
+|                    |               | dj-database-url, and psycopg[binary].    | Python packages automatically on deploy.   |
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+| config/settings.py | Updated       | Read SECRET_KEY, DEBUG, ALLOWED_HOSTS,   | Keeps local dev working as-is while        |
+|                    |               | CSRF_TRUSTED_ORIGINS, and DATABASE_URL   | securing the app, trusting the live URL,   |
+|                    |               | from env vars; added WhiteNoise +        | and serving static CSS/JS in production.   |
+|                    |               | STATIC_ROOT and HTTPS proxy/cookie rules.|                                            |
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+| .gitignore         | Replaced      | Removed empty .gitignore folder and      | Stops local venv, cache, staticfiles, and  |
+|                    |               | created .gitignore file for .venv/,      | local SQLite DB from being pushed to Git.  |
+|                    |               | __pycache__/, *.sqlite3, staticfiles/.   |                                            |
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+| build.sh           | Created       | Script that runs pip install,            | Automates dependency install, static build,|
+|                    |               | collectstatic, migrate, and seed_demo    | and database setup during Render deploys.  |
+|                    |               | (when SEED_DEMO=true).                   |                                            |
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+| Procfile           | Created       | Added start command:                     | Tells PaaS hosts (like Railway) how to     |
+|                    |               | web: gunicorn config.wsgi:application    | start your Django app.                     |
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+| render.yaml        | Created       | Render Blueprint defining the web        | Lets you deploy the app + Postgres DB in   |
+|                    |               | service, free Postgres DB, and env vars. | one step after pushing to GitHub.          |
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+| Verification       | Tested        | Ran collectstatic (132 files), Django    | Confirmed static files, settings, tests,   |
+|                    |               | check (0 issues), tests (8 passed), and  | and production Gunicorn serving all work.  |
+|                    |               | Gunicorn smoke test (200 on / and CSS).  |                                            |
++--------------------+---------------+------------------------------------------+--------------------------------------------+
+
+QUICK DEPLOY STEPS (RENDER)
+---------------------------
+1. Push this project folder to a GitHub repository.
+2. Open https://render.com -> Click "New +" -> "Blueprint" -> Select your repo.
+3. Render reads render.yaml, sets up the app + DB, and gives you a live link to share.

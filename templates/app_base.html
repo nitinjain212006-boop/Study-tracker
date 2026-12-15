@@ -17,9 +17,7 @@
     <div class="flex items-center gap-2">
       <a href="{% url 'notifications' %}" class="relative p-2 rounded-lg border border-st-border hover:border-st-black transition" aria-label="Notifications">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-        {% if unread_notifications_count > 0 %}
-        <span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-st-red text-white text-[10px] font-mono-num font-semibold flex items-center justify-center">{{ unread_notifications_count }}</span>
-        {% endif %}
+        <span data-live-notif-badge class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-st-red text-white text-[10px] font-mono-num font-semibold flex items-center justify-center {% if unread_notifications_count == 0 %}hidden{% endif %}">{{ unread_notifications_count }}</span>
       </a>
       <button type="button" id="mobile-menu-open" class="p-2 rounded-lg border border-st-border hover:border-st-black transition" aria-label="Open Menu">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -80,18 +78,26 @@
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z"/></svg>
           Study Community
         </a>
-        <a href="{% url 'friends' %}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition {% if active_nav == 'friends' %}bg-st-black text-white{% else %}text-st-grey hover:text-st-black hover:bg-st-bg{% endif %}">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-          Friends
+        <a href="{% url 'friends' %}" class="flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition {% if active_nav == 'friends' %}bg-st-black text-white{% else %}text-st-grey hover:text-st-black hover:bg-st-bg{% endif %}">
+          <span class="flex items-center gap-3">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+            Friends
+          </span>
+          <span data-live-friend-badge class="px-1.5 py-0.5 rounded-full bg-st-red text-white text-[11px] font-mono-num font-semibold {% if pending_friend_requests_count == 0 %}hidden{% endif %}">{{ pending_friend_requests_count }}</span>
+        </a>
+        <a href="{% url 'rooms' %}" class="flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition {% if active_nav == 'rooms' %}bg-st-black text-white{% else %}text-st-grey hover:text-st-black hover:bg-st-bg{% endif %}">
+          <span class="flex items-center gap-3">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            Study Rooms
+          </span>
+          <span data-live-room-badge class="px-1.5 py-0.5 rounded-full bg-st-red text-white text-[11px] font-mono-num font-semibold {% if pending_room_invites_count == 0 %}hidden{% endif %}">{{ pending_room_invites_count }}</span>
         </a>
         <a href="{% url 'notifications' %}" class="flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition {% if active_nav == 'notifications' %}bg-st-black text-white{% else %}text-st-grey hover:text-st-black hover:bg-st-bg{% endif %}">
           <span class="flex items-center gap-3">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
             Notifications
           </span>
-          {% if unread_notifications_count > 0 %}
-          <span class="px-1.5 py-0.5 rounded-full bg-st-red text-white text-[11px] font-mono-num font-semibold">{{ unread_notifications_count }}</span>
-          {% endif %}
+          <span data-live-notif-badge class="px-1.5 py-0.5 rounded-full bg-st-red text-white text-[11px] font-mono-num font-semibold {% if unread_notifications_count == 0 %}hidden{% endif %}">{{ unread_notifications_count }}</span>
         </a>
 
         <div class="pt-4 pb-1 px-3 text-[10px] font-mono-num uppercase tracking-widest text-st-grey">Account</div>
@@ -153,6 +159,108 @@
     if (openBtn) openBtn.addEventListener('click', openDrawer);
     if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
     if (backdrop) backdrop.addEventListener('click', closeDrawer);
+
+    // Global 4.5s live polling for notifications, friend requests, and room invites
+    const LIVE_SUMMARY_URL = "{% url 'api_live_summary' %}";
+    const STORAGE_KEY = 'st_last_seen_notif_id';
+
+    function updateBadge(selector, count) {
+      document.querySelectorAll(selector).forEach((el) => {
+        el.textContent = count;
+        if (count > 0) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      });
+    }
+
+    function showLiveToast(notif) {
+      let container = document.getElementById('toast-container');
+      if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.className = 'fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none';
+        document.body.appendChild(container);
+      }
+
+      const card = document.createElement('div');
+      card.className = 'pointer-events-auto animate-fade-in flex items-start justify-between gap-3 px-4 py-3 rounded-xl border border-st-black bg-st-black text-white text-sm shadow-md';
+
+      const left = document.createElement('div');
+      left.className = 'flex items-start gap-2.5 min-w-0';
+
+      const dot = document.createElement('span');
+      dot.className = 'mt-1.5 w-2 h-2 rounded-full shrink-0 bg-st-red';
+
+      const body = document.createElement('div');
+      body.className = 'min-w-0';
+
+      const label = document.createElement('p');
+      label.className = 'font-mono-num text-[10px] uppercase tracking-wider text-zinc-300';
+      label.textContent = notif.type_label || 'Update';
+
+      const msg = document.createElement('p');
+      msg.className = 'text-xs sm:text-sm leading-snug';
+      msg.textContent = notif.message;
+
+      body.appendChild(label);
+      body.appendChild(msg);
+
+      if (notif.target_url) {
+        const link = document.createElement('a');
+        link.href = notif.target_url;
+        link.className = 'inline-block mt-1 text-xs font-mono-num text-red-300 hover:underline';
+        link.textContent = 'Open →';
+        body.appendChild(link);
+      }
+
+      left.appendChild(dot);
+      left.appendChild(body);
+
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'text-xs opacity-60 hover:opacity-100 px-1 shrink-0';
+      close.textContent = '×';
+      close.addEventListener('click', () => card.remove());
+
+      card.appendChild(left);
+      card.appendChild(close);
+      container.appendChild(card);
+
+      setTimeout(() => {
+        card.style.transition = 'opacity 300ms ease';
+        card.style.opacity = '0';
+        setTimeout(() => card.remove(), 300);
+      }, 6500);
+    }
+
+    async function pollLiveSummary() {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(LIVE_SUMMARY_URL, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok) return;
+
+        updateBadge('[data-live-notif-badge]', data.unread_notifications_count || 0);
+        updateBadge('[data-live-friend-badge]', data.pending_friend_requests_count || 0);
+        updateBadge('[data-live-room-badge]', data.pending_room_invites_count || 0);
+
+        if (data.latest_notification) {
+          const prevId = Number(sessionStorage.getItem(STORAGE_KEY) || '0');
+          if (prevId === 0) {
+            // Seed without flashing on first page load
+            sessionStorage.setItem(STORAGE_KEY, String(data.latest_notification.id));
+          } else if (data.latest_notification.id > prevId) {
+            sessionStorage.setItem(STORAGE_KEY, String(data.latest_notification.id));
+            showLiveToast(data.latest_notification);
+          }
+        }
+      } catch (err) {
+        // Ignore transient network failures
+      }
+    }
+
+    pollLiveSummary();
+    setInterval(pollLiveSummary, 4500);
   })();
 </script>
 {% endblock %}

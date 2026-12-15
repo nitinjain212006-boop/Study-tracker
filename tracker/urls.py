@@ -41,7 +41,26 @@ urlpatterns = [
     # Friends, Nudges & Notifications actions
     path('friends/request/<int:user_id>/', views.friend_request_view, name='friend_request'),
     path('friends/respond/<int:friendship_id>/', views.friend_respond_view, name='friend_respond'),
+    path('friends/cancel/<int:friendship_id>/', views.friend_cancel_view, name='friend_cancel'),
+    path('friends/connect/<str:username>/', views.friend_connect_view, name='friend_connect'),
     path('friends/remove/<int:user_id>/', views.friend_remove_view, name='friend_remove'),
     path('friends/nudge/<int:user_id>/', views.send_nudge_view, name='send_nudge'),
     path('notifications/read/', views.notifications_mark_read_view, name='notifications_mark_read'),
+
+    # Shared Study Rooms ("Study With Friends")
+    path('rooms/', views.rooms_view, name='rooms'),
+    path('rooms/invites/<int:invite_id>/respond/', views.room_respond_invite_view, name='room_respond_invite'),
+    path('rooms/<str:code>/', views.room_detail_view, name='room_detail'),
+    path('rooms/<str:code>/leave/', views.room_leave_view, name='room_leave'),
+    path('rooms/<str:code>/close/', views.room_close_view, name='room_close'),
+
+    # Live Polling & Study Room APIs
+    path('api/live/summary/', views.api_live_summary, name='api_live_summary'),
+    path('api/friends/live/', views.api_friends_live, name='api_friends_live'),
+    path('api/rooms/<str:code>/state/', views.api_room_state, name='api_room_state'),
+    path('api/rooms/<str:code>/timer/', views.api_room_timer, name='api_room_timer'),
+    path('api/rooms/<str:code>/task/', views.api_room_task, name='api_room_task'),
+    path('api/rooms/<str:code>/invite/', views.api_room_invite, name='api_room_invite'),
+    path('api/rooms/<str:code>/message/', views.api_room_message, name='api_room_message'),
+    path('api/rooms/<str:code>/complete/', views.api_room_complete, name='api_room_complete'),
 ]

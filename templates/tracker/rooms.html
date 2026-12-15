@@ -1,0 +1,151 @@
+{% extends "app_base.html" %}
+{% block title %}Study Rooms — Study Tracker{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <!-- Header & Join by Code -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Co-Study Engine</p>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Shared Study Rooms</h1>
+    </div>
+    <form method="post" class="flex gap-2">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="join" />
+      <input type="text" name="code" required maxlength="12" placeholder="Enter room code..." class="st-input sm:w-48 text-sm font-mono-num uppercase" />
+      <button type="submit" class="px-4 py-2 rounded-xl bg-st-black text-white text-sm font-semibold hover:bg-st-red transition shrink-0">
+        Join Room
+      </button>
+    </form>
+  </div>
+
+  <!-- Pending Room Invites -->
+  {% if pending_invites %}
+  <div class="st-card p-5 border-st-black">
+    <h2 class="font-display font-bold text-base mb-3">Study Room Invites</h2>
+    <div class="grid sm:grid-cols-2 gap-3">
+      {% for inv in pending_invites %}
+      <div class="p-4 rounded-xl bg-st-bg border border-st-border flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold truncate">{{ inv.room.name }}</p>
+          <p class="text-xs text-st-grey truncate">
+            Invited by <span class="font-mono-num">@{{ inv.sender.username }}</span>
+            {% if inv.room.subject %} &middot; {{ inv.room.subject }}{% endif %}
+          </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <form method="post" action="{% url 'room_respond_invite' inv.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="decision" value="accept" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-st-red text-white text-xs font-semibold hover:opacity-90 transition">Join</button>
+          </form>
+          <form method="post" action="{% url 'room_respond_invite' inv.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="decision" value="decline" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg border border-st-border bg-white text-xs font-medium hover:border-st-black">Decline</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="grid lg:grid-cols-12 gap-6 items-start">
+    <!-- Left Column: Active & Friends' Rooms -->
+    <div class="lg:col-span-7 space-y-6">
+      <div class="space-y-3">
+        <h2 class="font-display font-bold text-lg">Your Active Rooms ({{ my_rooms|length }})</h2>
+        {% if my_rooms %}
+        <div class="grid sm:grid-cols-2 gap-4">
+          {% for r in my_rooms %}
+          <a href="{% url 'room_detail' r.code %}" class="st-card p-5 hover:border-st-black transition flex flex-col justify-between gap-4">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-display font-bold text-base truncate">{{ r.name }}</p>
+                <p class="text-xs text-st-grey truncate mt-0.5">{{ r.subject|default:"General Focus" }}</p>
+              </div>
+              <span class="font-mono-num text-[11px] px-2 py-0.5 rounded-md bg-st-bg border border-st-border shrink-0">{{ r.code }}</span>
+            </div>
+            <div class="flex items-center justify-between text-xs font-mono-num text-st-grey pt-2 border-t border-st-border">
+              <span>Host: @{{ r.host.username }}</span>
+              <span class="{% if r.timer_status == 'running' %}text-emerald-700 font-semibold{% endif %}">
+                {{ r.get_timer_status_display }} &middot; {{ r.members.count }} member{{ r.members.count|pluralize }}
+              </span>
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="st-card p-8 text-center text-sm text-st-grey">
+          You aren't in any active study rooms yet. Create one on the right or join with a friend's room code!
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="space-y-3">
+        <h2 class="font-display font-bold text-lg">Friends Studying in Rooms</h2>
+        {% if friend_rooms %}
+        <div class="grid sm:grid-cols-2 gap-4">
+          {% for r in friend_rooms %}
+          <a href="{% url 'room_detail' r.code %}" class="st-card p-5 hover:border-st-black transition flex flex-col justify-between gap-4">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-display font-bold text-base truncate">{{ r.name }}</p>
+                <p class="text-xs text-st-grey truncate mt-0.5">{{ r.subject|default:"General Focus" }}</p>
+              </div>
+              <span class="w-2.5 h-2.5 rounded-full mt-1.5 {% if r.timer_status == 'running' %}bg-emerald-500{% else %}bg-zinc-400{% endif %}"></span>
+            </div>
+            <div class="flex items-center justify-between text-xs font-mono-num text-st-grey pt-2 border-t border-st-border">
+              <span>Host: @{{ r.host.username }}</span>
+              <span class="text-st-red font-semibold">Join &rarr;</span>
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="st-card p-6 text-center text-xs text-st-grey">
+          None of your friends are in an open study room right now. Start a room and invite them!
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Right Column: Create Study Room -->
+    <div class="lg:col-span-5 st-card p-6 space-y-4">
+      <div>
+        <h2 class="font-display font-bold text-lg">Create a Study Room</h2>
+        <p class="text-xs text-st-grey mt-0.5">Start a synced Pomodoro timer and invite your friends.</p>
+      </div>
+      <form method="post" class="space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create" />
+        <div>
+          <label for="id_name" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Room Name</label>
+          <input type="text" name="name" id="id_name" required maxlength="100" placeholder="e.g. Finals Prep Lounge" class="st-input" />
+        </div>
+        <div>
+          <label for="id_subject" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Subject / Goal (Optional)</label>
+          <input type="text" name="subject" id="id_subject" maxlength="120" placeholder="e.g. Algorithms, Organic Chem" class="st-input" />
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label for="id_focus_duration" class="block text-[11px] font-mono-num uppercase tracking-wider text-st-grey mb-1">Focus (m)</label>
+            <input type="number" name="focus_duration" id="id_focus_duration" value="{{ form.focus_duration.value|default:25 }}" min="1" max="120" class="st-input text-sm font-mono-num" />
+          </div>
+          <div>
+            <label for="id_short_break_duration" class="block text-[11px] font-mono-num uppercase tracking-wider text-st-grey mb-1">Short (m)</label>
+            <input type="number" name="short_break_duration" id="id_short_break_duration" value="{{ form.short_break_duration.value|default:5 }}" min="1" max="45" class="st-input text-sm font-mono-num" />
+          </div>
+          <div>
+            <label for="id_long_break_duration" class="block text-[11px] font-mono-num uppercase tracking-wider text-st-grey mb-1">Long (m)</label>
+            <input type="number" name="long_break_duration" id="id_long_break_duration" value="{{ form.long_break_duration.value|default:15 }}" min="1" max="60" class="st-input text-sm font-mono-num" />
+          </div>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-st-red text-white text-sm font-semibold hover:opacity-90 transition">
+          Create &amp; Open Room
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

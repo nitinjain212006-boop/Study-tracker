@@ -30,6 +30,9 @@
             <span class="font-mono-num text-xs text-st-grey">{{ n.created_at|timesince }} ago</span>
           </div>
           <p class="text-sm font-medium">{{ n.message }}</p>
+          {% if n.target_url %}
+          <a href="{{ n.target_url }}" class="inline-block mt-1 text-xs font-mono-num text-st-red hover:underline">Open &rarr;</a>
+          {% endif %}
         </div>
       </div>
 

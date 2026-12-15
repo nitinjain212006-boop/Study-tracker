@@ -2,7 +2,7 @@ from datetime import timedelta
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from .models import Friendship, StudyGoal, StudySession
+from .models import Friendship, StudyGoal, StudyRoomMessage, StudySession
 
 
 def get_period_bounds(now=None):
@@ -132,3 +132,117 @@ def get_friends_for_user(user):
     # Sort active studying friends first
     friends.sort(key=lambda item: (not item['profile'].is_studying, -item['today_minutes']))
     return friends
+
+
+def are_friends(user_a, user_b):
+    """Return True when two users have an accepted Friendship."""
+    if not user_a or not user_b or user_a.id == user_b.id:
+        return False
+    return Friendship.objects.filter(
+        Q(from_user=user_a, to_user=user_b) | Q(from_user=user_b, to_user=user_a),
+        status='accepted',
+    ).exists()
+
+
+def serialize_room_state(room, current_user, after_id=0):
+    """Build a JSON-serializable snapshot of a StudyRoom's synced timer, members, and feed."""
+    now = timezone.now()
+    just_finished = room.sync_timer_if_finished(now=now)
+    if just_finished:
+        msg_text = (
+            f'Focus round #{room.last_completed_round} finished!'
+            if room.timer_mode == 'focus'
+            else f'{room.get_timer_mode_display()} finished!'
+        )
+        StudyRoomMessage.objects.create(
+            room=room,
+            sender=None,
+            message_type='system',
+            content=msg_text,
+        )
+        # Clear studying flag for online members when a focus timer finishes
+        if room.timer_mode == 'focus':
+            for m in room.members.select_related('user__profile'):
+                prof = m.user.profile
+                if prof.is_studying:
+                    prof.is_studying = False
+                    prof.study_started_at = None
+                    prof.save(update_fields=['is_studying', 'study_started_at', 'last_active_at'])
+
+    remaining_seconds = room.get_remaining_seconds(now=now)
+    total_seconds = room.duration_seconds_for_mode()
+
+    members_qs = room.members.select_related('user__profile').all()
+    today_start, _, _ = get_period_bounds(timezone.localtime(now))
+    members_data = []
+    current_member_logged_round = 0
+    for m in members_qs:
+        if m.user_id == current_user.id:
+            current_member_logged_round = m.last_logged_round
+        today_mins = (
+            StudySession.objects.filter(
+                user=m.user,
+                session_type='focus',
+                status='completed',
+                completed_at__gte=today_start,
+            ).aggregate(total=Sum('duration_minutes'))['total']
+            or 0
+        )
+        members_data.append({
+            'user_id': m.user_id,
+            'username': m.user.username,
+            'display_name': m.user.get_full_name() or m.user.username,
+            'initials': m.user.profile.initials(),
+            'is_host': m.user_id == room.host_id,
+            'is_online': m.is_online(now=now),
+            'current_task': m.current_task,
+            'today_minutes': today_mins,
+        })
+
+    # Online members first, host first
+    members_data.sort(key=lambda item: (not item['is_online'], not item['is_host'], item['display_name'].lower()))
+
+    if after_id:
+        msgs_qs = room.messages.select_related('sender').filter(id__gt=after_id)[:50]
+    else:
+        recent_ids = list(room.messages.order_by('-id').values_list('id', flat=True)[:40])
+        msgs_qs = room.messages.select_related('sender').filter(id__in=recent_ids).order_by('id')
+
+    messages_data = [
+        {
+            'id': msg.id,
+            'message_type': msg.message_type,
+            'sender_username': msg.sender.username if msg.sender else '',
+            'sender_name': (msg.sender.get_full_name() or msg.sender.username) if msg.sender else 'System',
+            'content': msg.content,
+            'created_at': timezone.localtime(msg.created_at).strftime('%I:%M %p').lstrip('0'),
+        }
+        for msg in msgs_qs
+    ]
+
+    return {
+        'ok': True,
+        'room': {
+            'code': room.code,
+            'name': room.name,
+            'subject': room.subject,
+            'is_active': room.is_active,
+            'is_host': room.host_id == current_user.id,
+            'host_username': room.host.username,
+            'timer_mode': room.timer_mode,
+            'timer_status': room.timer_status,
+            'remaining_seconds': remaining_seconds,
+            'total_seconds': total_seconds,
+            'focus_duration': room.focus_duration,
+            'short_break_duration': room.short_break_duration,
+            'long_break_duration': room.long_break_duration,
+            'round_number': room.round_number,
+            'last_completed_round': room.last_completed_round,
+            'needs_session_log': (
+                room.last_completed_round > 0
+                and current_member_logged_round < room.last_completed_round
+            ),
+        },
+        'members': members_data,
+        'messages': messages_data,
+    }

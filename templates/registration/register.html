@@ -22,6 +22,7 @@
 
     <form method="post" class="space-y-4">
       {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}" />{% endif %}
       {% for field in form %}
       <div>
         <label for="{{ field.id_for_label }}" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">{{ field.label }}</label>
@@ -49,7 +50,7 @@
 
     <p class="text-center text-sm text-st-grey mt-6">
       Already have an account?
-      <a href="{% url 'login' %}" class="text-st-black font-semibold hover:text-st-red transition">Sign in</a>
+      <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}" class="text-st-black font-semibold hover:text-st-red transition">Sign in</a>
     </p>
   </div>
 </div>

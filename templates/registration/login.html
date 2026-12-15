@@ -43,7 +43,7 @@
 
     <p class="text-center text-sm text-st-grey mt-6">
       New to Study Tracker?
-      <a href="{% url 'register' %}" class="text-st-black font-semibold hover:text-st-red transition">Create an account</a>
+      <a href="{% url 'register' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}" class="text-st-black font-semibold hover:text-st-red transition">Create an account</a>
     </p>
   </div>
 </div>
