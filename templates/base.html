@@ -1,0 +1,65 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Study Tracker{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            st: {
+              black: '#191918',
+              white: '#FFFFFF',
+              bg: '#F3F3EF',
+              red: '#E53935',
+              grey: '#85857F',
+              border: '#DFDFD8',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}" />
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-st-bg text-st-black min-h-screen antialiased">
+  {% if messages %}
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none">
+    {% for message in messages %}
+    <div class="pointer-events-auto animate-fade-in flex items-start justify-between gap-3 px-4 py-3 rounded-xl border text-sm shadow-sm
+      {% if message.tags == 'error' %}bg-white border-st-red text-st-black
+      {% elif message.tags == 'success' %}bg-st-black border-st-black text-white
+      {% else %}bg-white border-st-border text-st-black{% endif %}">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2 h-2 rounded-full shrink-0 {% if message.tags == 'error' %}bg-st-red{% elif message.tags == 'success' %}bg-emerald-400{% else %}bg-st-black{% endif %}"></span>
+        <span>{{ message }}</span>
+      </div>
+      <button type="button" onclick="this.parentElement.remove()" class="text-xs opacity-60 hover:opacity-100 px-1" aria-label="Dismiss">&times;</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% block body %}{% endblock %}
+
+  <script>
+    // Auto-dismiss non-error toasts after 4.5s
+    setTimeout(() => {
+      document.querySelectorAll('#toast-container > div').forEach((el) => {
+        el.style.transition = 'opacity 300ms ease';
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      });
+    }, 4500);
+  </script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

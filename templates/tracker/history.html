@@ -1,0 +1,75 @@
+{% extends "app_base.html" %}
+{% block title %}Study History — Study Tracker{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Session Log</p>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Study History</h1>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="{% url 'history' %}?type=all" class="px-3.5 py-2 rounded-xl text-xs font-mono-num border transition {% if session_filter == 'all' %}bg-st-black text-white border-st-black{% else %}bg-white border-st-border hover:border-st-black{% endif %}">All</a>
+      <a href="{% url 'history' %}?type=focus" class="px-3.5 py-2 rounded-xl text-xs font-mono-num border transition {% if session_filter == 'focus' %}bg-st-black text-white border-st-black{% else %}bg-white border-st-border hover:border-st-black{% endif %}">Focus</a>
+      <a href="{% url 'history' %}?type=short_break" class="px-3.5 py-2 rounded-xl text-xs font-mono-num border transition {% if session_filter == 'short_break' %}bg-st-black text-white border-st-black{% else %}bg-white border-st-border hover:border-st-black{% endif %}">Short Break</a>
+      <a href="{% url 'history' %}?type=long_break" class="px-3.5 py-2 rounded-xl text-xs font-mono-num border transition {% if session_filter == 'long_break' %}bg-st-black text-white border-st-black{% else %}bg-white border-st-border hover:border-st-black{% endif %}">Long Break</a>
+    </div>
+  </div>
+
+  <!-- Summary Strip -->
+  <div class="grid grid-cols-3 gap-4">
+    <div class="st-card p-4">
+      <p class="font-mono-num text-[10px] uppercase text-st-grey">Today</p>
+      <p class="font-mono-num text-xl font-bold mt-1">{{ metrics.today_hours_fmt }}</p>
+    </div>
+    <div class="st-card p-4">
+      <p class="font-mono-num text-[10px] uppercase text-st-grey">This Week</p>
+      <p class="font-mono-num text-xl font-bold mt-1">{{ metrics.week_hours }}h</p>
+    </div>
+    <div class="st-card p-4">
+      <p class="font-mono-num text-[10px] uppercase text-st-grey">This Month</p>
+      <p class="font-mono-num text-xl font-bold mt-1">{{ metrics.month_hours }}h</p>
+    </div>
+  </div>
+
+  <!-- History Table -->
+  <div class="st-card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-st-bg border-b border-st-border font-mono-num text-[11px] uppercase text-st-grey">
+          <tr>
+            <th class="px-5 py-3.5">Session Type</th>
+            <th class="px-5 py-3.5">Subject / Task</th>
+            <th class="px-5 py-3.5">Duration</th>
+            <th class="px-5 py-3.5">Status</th>
+            <th class="px-5 py-3.5">Completed At</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-st-border">
+          {% for s in sessions %}
+          <tr class="hover:bg-st-bg/40 transition">
+            <td class="px-5 py-3.5 font-medium">
+              <span class="inline-flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full {% if s.session_type == 'focus' %}bg-st-red{% else %}bg-st-black{% endif %}"></span>
+                {{ s.get_session_type_display }}
+              </span>
+            </td>
+            <td class="px-5 py-3.5 text-st-grey">{{ s.subject|default:"—" }}</td>
+            <td class="px-5 py-3.5 font-mono-num font-semibold">{{ s.duration_minutes }}m</td>
+            <td class="px-5 py-3.5">
+              <span class="text-[11px] font-mono-num px-2.5 py-0.5 rounded-full border {% if s.status == 'completed' %}bg-emerald-50 text-emerald-700 border-emerald-200{% else %}bg-st-bg text-st-grey border-st-border{% endif %}">
+                {{ s.get_status_display }}
+              </span>
+            </td>
+            <td class="px-5 py-3.5 font-mono-num text-xs text-st-grey">{{ s.completed_at|date:"M d, Y · h:i A" }}</td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="5" class="px-5 py-10 text-center text-st-grey">No sessions recorded yet.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

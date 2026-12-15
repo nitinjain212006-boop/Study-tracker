@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Register — Study Tracker{% endblock %}
+{% block body %}
+<div class="min-h-screen dot-matrix flex flex-col justify-center items-center px-4 py-12">
+  <a href="{% url 'landing' %}" class="flex items-center gap-2.5 mb-8">
+    <span class="w-8 h-8 rounded-lg bg-st-black flex items-center justify-center">
+      <span class="grid grid-cols-2 gap-0.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-st-red"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+      </span>
+    </span>
+    <span class="font-display font-bold tracking-tight text-lg">Study Tracker</span>
+  </a>
+
+  <div class="st-card w-full max-w-md p-6 sm:p-8 shadow-sm">
+    <div class="mb-6">
+      <h1 class="font-display text-2xl font-bold">Create your account</h1>
+      <p class="text-sm text-st-grey mt-1">Study Smarter. Stay Consistent. Grow Together.</p>
+    </div>
+
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      {% for field in form %}
+      <div>
+        <label for="{{ field.id_for_label }}" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">{{ field.label }}</label>
+        <input
+          type="{{ field.field.widget.input_type|default:'text' }}"
+          name="{{ field.html_name }}"
+          id="{{ field.id_for_label }}"
+          value="{{ field.value|default:'' }}"
+          {% if field.field.required %}required{% endif %}
+          class="st-input"
+        />
+        {% if field.help_text %}
+        <p class="text-[11px] text-st-grey mt-1">{{ field.help_text|striptags }}</p>
+        {% endif %}
+        {% for error in field.errors %}
+        <p class="text-xs text-st-red mt-1">{{ error }}</p>
+        {% endfor %}
+      </div>
+      {% endfor %}
+
+      <button type="submit" class="w-full py-3 rounded-xl bg-st-red text-white font-semibold text-sm hover:opacity-90 transition">
+        Create Account
+      </button>
+    </form>
+
+    <p class="text-center text-sm text-st-grey mt-6">
+      Already have an account?
+      <a href="{% url 'login' %}" class="text-st-black font-semibold hover:text-st-red transition">Sign in</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "app_base.html" %}
+{% block title %}Study Targets — Study Tracker{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Goal Tracking</p>
+    <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Study Targets</h1>
+    <p class="text-sm text-st-grey mt-1">Define your weekly and monthly study-hour targets and monitor remaining hours.</p>
+  </div>
+
+  <!-- Visual Progress Cards -->
+  <div class="grid md:grid-cols-2 gap-6">
+    <!-- Weekly Target -->
+    <div class="st-card p-6 space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="font-mono-num text-[11px] uppercase tracking-widest text-st-red font-semibold">Weekly Target</span>
+          <h2 class="font-display text-xl font-bold mt-1">{{ metrics.weekly_goal.target_hours }} Hours / Week</h2>
+        </div>
+        <span class="font-mono-num text-2xl font-bold">{{ metrics.weekly_pct }}%</span>
+      </div>
+
+      <div class="st-progress-track h-3">
+        <div class="st-progress-fill h-full" style="width: {{ metrics.weekly_pct }}%;"></div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3 pt-2 border-t border-st-border text-center">
+        <div>
+          <p class="font-mono-num text-[10px] uppercase text-st-grey">Completed</p>
+          <p class="font-mono-num text-lg font-bold mt-0.5">{{ metrics.week_hours }}h</p>
+        </div>
+        <div class="border-x border-st-border">
+          <p class="font-mono-num text-[10px] uppercase text-st-grey">Remaining</p>
+          <p class="font-mono-num text-lg font-bold mt-0.5">{{ metrics.weekly_remaining_hours }}h</p>
+        </div>
+        <div>
+          <p class="font-mono-num text-[10px] uppercase text-st-grey">Goal</p>
+          <p class="font-mono-num text-lg font-bold mt-0.5">{{ metrics.weekly_goal.target_hours }}h</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Monthly Target -->
+    <div class="st-card p-6 space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="font-mono-num text-[11px] uppercase tracking-widest text-st-grey font-semibold">Monthly Target</span>
+          <h2 class="font-display text-xl font-bold mt-1">{{ metrics.monthly_goal.target_hours }} Hours / Month</h2>
+        </div>
+        <span class="font-mono-num text-2xl font-bold">{{ metrics.monthly_pct }}%</span>
+      </div>
+
+      <div class="st-progress-track h-3">
+        <div class="h-full bg-st-black transition-all duration-300" style="width: {{ metrics.monthly_pct }}%;"></div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3 pt-2 border-t border-st-border text-center">
+        <div>
+          <p class="font-mono-num text-[10px] uppercase text-st-grey">Completed</p>
+          <p class="font-mono-num text-lg font-bold mt-0.5">{{ metrics.month_hours }}h</p>
+        </div>
+        <div class="border-x border-st-border">
+          <p class="font-mono-num text-[10px] uppercase text-st-grey">Remaining</p>
+          <p class="font-mono-num text-lg font-bold mt-0.5">{{ metrics.monthly_remaining_hours }}h</p>
+        </div>
+        <div>
+          <p class="font-mono-num text-[10px] uppercase text-st-grey">Goal</p>
+          <p class="font-mono-num text-lg font-bold mt-0.5">{{ metrics.monthly_goal.target_hours }}h</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Update Targets Form -->
+  <div class="st-card p-6 max-w-2xl">
+    <h2 class="font-display font-bold text-lg mb-4">Update Study Targets</h2>
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      <div class="grid sm:grid-cols-2 gap-4">
+        <div>
+          <label for="id_weekly_target_hours" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Weekly Target (Hours)</label>
+          <input type="number" step="0.5" min="1" max="168" name="weekly_target_hours" id="id_weekly_target_hours" value="{{ form.weekly_target_hours.value }}" required class="st-input font-mono-num" />
+          {% for error in form.weekly_target_hours.errors %}<p class="text-xs text-st-red mt-1">{{ error }}</p>{% endfor %}
+        </div>
+        <div>
+          <label for="id_monthly_target_hours" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Monthly Target (Hours)</label>
+          <input type="number" step="0.5" min="1" max="744" name="monthly_target_hours" id="id_monthly_target_hours" value="{{ form.monthly_target_hours.value }}" required class="st-input font-mono-num" />
+          {% for error in form.monthly_target_hours.errors %}<p class="text-xs text-st-red mt-1">{{ error }}</p>{% endfor %}
+        </div>
+      </div>
+      <button type="submit" class="px-6 py-3 rounded-xl bg-st-black text-white font-semibold text-sm hover:bg-st-red transition">
+        Save Targets
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

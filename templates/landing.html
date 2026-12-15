@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% block title %}Study Tracker — Study Smarter. Stay Consistent. Grow Together.{% endblock %}
+{% block body %}
+<!-- Top Navigation -->
+<header class="sticky top-0 z-40 bg-st-bg/90 backdrop-blur border-b border-st-border">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+    <a href="{% url 'landing' %}" class="flex items-center gap-2.5">
+      <span class="w-8 h-8 rounded-lg bg-st-black flex items-center justify-center">
+        <span class="grid grid-cols-2 gap-0.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+          <span class="w-1.5 h-1.5 rounded-full bg-st-red"></span>
+          <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+          <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+        </span>
+      </span>
+      <span class="font-display font-bold tracking-tight text-lg">Study Tracker</span>
+    </a>
+
+    <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-st-grey">
+      <a href="#home" class="hover:text-st-black transition">Home</a>
+      <a href="#features" class="hover:text-st-black transition">Features</a>
+      <a href="#community-preview" class="hover:text-st-black transition">Community</a>
+      <a href="#how-it-works" class="hover:text-st-black transition">About</a>
+    </nav>
+
+    <div class="flex items-center gap-3">
+      <a href="{% url 'login' %}" class="text-sm font-medium px-4 py-2 rounded-xl hover:bg-white border border-transparent hover:border-st-border transition">Login</a>
+      <a href="{% url 'register' %}" class="text-sm font-semibold px-4 py-2 rounded-xl bg-st-black text-white hover:bg-st-red transition">Get Started</a>
+    </div>
+  </div>
+</header>
+
+<!-- Hero Section -->
+<section id="home" class="relative overflow-hidden dot-matrix border-b border-st-border">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
+    <div class="grid lg:grid-cols-12 gap-12 items-center">
+      <div class="lg:col-span-6 space-y-6">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-st-border text-xs font-mono-num uppercase tracking-wider">
+          <span class="w-2 h-2 rounded-full bg-st-red"></span>
+          Study Smarter. Stay Consistent. Grow Together.
+        </div>
+
+        <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.06] text-st-black">
+          Stop Wasting Time.<br />
+          Start Building Your Future.
+        </h1>
+
+        <p class="text-base sm:text-lg text-st-grey max-w-xl leading-relaxed">
+          Track your study sessions, achieve your goals, and stay motivated with friends through one simple study platform.
+        </p>
+
+        <div class="flex flex-wrap items-center gap-3 pt-2">
+          <a href="{% url 'register' %}" class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-st-red text-white font-semibold text-sm hover:opacity-90 transition shadow-sm">
+            Start Studying
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7l7 7-7 7"/></svg>
+          </a>
+          <a href="#features" class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white border border-st-border text-st-black font-semibold text-sm hover:border-st-black transition">
+            Explore Features
+          </a>
+        </div>
+
+        <div class="pt-4 flex flex-wrap items-center gap-6 text-xs font-mono-num text-st-grey">
+          <span class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-st-black"></span> Pomodoro Focus Engine</span>
+          <span class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-st-black"></span> Weekly &amp; Monthly Targets</span>
+          <span class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-st-black"></span> Live Friend Nudges</span>
+        </div>
+      </div>
+
+      <!-- Visual Dashboard Preview -->
+      <div class="lg:col-span-6">
+        <div class="st-card p-5 sm:p-6 shadow-sm bg-white">
+          <div class="flex items-center justify-between pb-4 border-b border-st-border">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-st-red"></span>
+              <span class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Dashboard Preview</span>
+            </div>
+            <span class="font-mono-num text-xs px-2.5 py-1 rounded-full bg-st-bg border border-st-border">STREAK: 14 DAYS</span>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4 mt-5">
+            <!-- Mini Pomodoro Card -->
+            <div class="rounded-xl bg-st-black text-white p-5 dot-matrix-dark flex flex-col justify-between">
+              <div class="flex items-center justify-between text-xs font-mono-num text-white/70">
+                <span>FOCUS MODE</span>
+                <span class="text-st-red font-semibold">ACTIVE</span>
+              </div>
+              <div class="my-5 text-center">
+                <div class="font-mono-num text-4xl font-bold tracking-tight">24:18</div>
+                <div class="text-xs text-white/60 mt-1">Algorithms — Graph Theory</div>
+              </div>
+              <div class="w-full h-1.5 bg-white/15 rounded-full overflow-hidden">
+                <div class="h-full bg-st-red w-3/4 rounded-full"></div>
+              </div>
+            </div>
+
+            <!-- Targets & Live Friends -->
+            <div class="space-y-4">
+              <div class="rounded-xl border border-st-border p-4">
+                <div class="flex items-center justify-between text-xs text-st-grey font-mono-num">
+                  <span>WEEKLY TARGET</span>
+                  <span class="text-st-black font-semibold">16.5 / 20h</span>
+                </div>
+                <div class="mt-2.5 st-progress-track h-2">
+                  <div class="st-progress-fill h-full" style="width: 82%;"></div>
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-st-border p-4 space-y-2.5">
+                <div class="text-xs font-mono-num text-st-grey uppercase">Friends Studying Now</div>
+                <div class="flex items-center justify-between text-xs">
+                  <span class="flex items-center gap-2 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Aarav M.
+                  </span>
+                  <span class="font-mono-num text-st-grey">42m</span>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                  <span class="flex items-center gap-2 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Maya K.
+                  </span>
+                  <span class="font-mono-num text-st-grey">18m</span>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                  <span class="flex items-center gap-2 text-st-grey">
+                    <span class="w-2 h-2 rounded-full bg-zinc-400"></span> Liam R.
+                  </span>
+                  <span class="font-mono-num text-st-red">Nudge</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Five Feature Cards -->
+<section id="features" class="py-20 bg-white border-b border-st-border">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-2xl mb-12">
+      <p class="font-mono-num text-xs uppercase tracking-widest text-st-red mb-2">Core Capabilities</p>
+      <h2 class="font-display text-3xl sm:text-4xl font-bold tracking-tight">Everything you need to stay locked in.</h2>
+      <p class="text-st-grey mt-3">Zero bloat. Built around focused time blocks, measurable targets, and real peer accountability.</p>
+    </div>
+
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <!-- 1. Pomodoro Timer -->
+      <div class="st-card st-card-hover p-6">
+        <div class="w-10 h-10 rounded-xl bg-st-bg border border-st-border flex items-center justify-center mb-5 font-mono-num text-sm font-bold">01</div>
+        <h3 class="font-display text-lg font-bold mb-2">Pomodoro Timer</h3>
+        <p class="text-sm text-st-grey leading-relaxed">
+          Precision timestamp countdown with Focus, Short Break, and Long Break modes, circular progress ring, task estimates, and sound alerts.
+        </p>
+      </div>
+
+      <!-- 2. Study Community -->
+      <div class="st-card st-card-hover p-6">
+        <div class="w-10 h-10 rounded-xl bg-st-bg border border-st-border flex items-center justify-center mb-5 font-mono-num text-sm font-bold">02</div>
+        <h3 class="font-display text-lg font-bold mb-2">Study Community</h3>
+        <p class="text-sm text-st-grey leading-relaxed">
+          Share study updates, log milestones, comment on peers' sessions, and encourage students in a distraction-free feed.
+        </p>
+      </div>
+
+      <!-- 3. Weekly & Monthly Targets -->
+      <div class="st-card st-card-hover p-6">
+        <div class="w-10 h-10 rounded-xl bg-st-bg border border-st-border flex items-center justify-center mb-5 font-mono-num text-sm font-bold">03</div>
+        <h3 class="font-display text-lg font-bold mb-2">Weekly &amp; Monthly Targets</h3>
+        <p class="text-sm text-st-grey leading-relaxed">
+          Set clear weekly and monthly study-hour goals, monitor completed vs. remaining hours, and visualize consistency over time.
+        </p>
+      </div>
+
+      <!-- 4. Nudge Function -->
+      <div class="st-card st-card-hover p-6">
+        <div class="w-10 h-10 rounded-xl bg-st-bg border border-st-border flex items-center justify-center mb-5 font-mono-num text-sm font-bold text-st-red">04</div>
+        <h3 class="font-display text-lg font-bold mb-2">Nudge Function</h3>
+        <p class="text-sm text-st-grey leading-relaxed">
+          Send instant motivational nudges to friends—like "Don't break your streak!"—delivered straight to their notification center.
+        </p>
+      </div>
+
+      <!-- 5. Friends' Live Study Status -->
+      <div class="st-card st-card-hover p-6 sm:col-span-2 lg:col-span-2 flex flex-col justify-between bg-st-bg/60">
+        <div>
+          <div class="w-10 h-10 rounded-xl bg-white border border-st-border flex items-center justify-center mb-5 font-mono-num text-sm font-bold">05</div>
+          <h3 class="font-display text-lg font-bold mb-2">Friends' Live Study Status</h3>
+          <p class="text-sm text-st-grey leading-relaxed max-w-2xl">
+            See which friends are actively in a focus session right now, how long they have been studying, and their daily progress—all with crisp green active indicators.
+          </p>
+        </div>
+        <div class="mt-6 flex flex-wrap gap-3 text-xs font-mono-num">
+          <span class="px-3 py-1.5 rounded-full bg-white border border-st-border flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Studying Now
+          </span>
+          <span class="px-3 py-1.5 rounded-full bg-white border border-st-border flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-zinc-400"></span> Offline
+          </span>
+          <span class="px-3 py-1.5 rounded-full bg-white border border-st-border flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-st-red"></span> Nudge Ready
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- How It Works -->
+<section id="how-it-works" class="py-20 dot-matrix border-b border-st-border">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-2xl mb-12">
+      <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey mb-2">How It Works</p>
+      <h2 class="font-display text-3xl sm:text-4xl font-bold tracking-tight">Five simple steps to daily momentum.</h2>
+    </div>
+
+    <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="st-card p-5">
+        <span class="font-mono-num text-xs text-st-red font-semibold">STEP 01</span>
+        <h3 class="font-display font-bold mt-2 mb-1">Create your account</h3>
+        <p class="text-xs text-st-grey leading-relaxed">Sign up in seconds with your private study workspace.</p>
+      </div>
+      <div class="st-card p-5">
+        <span class="font-mono-num text-xs text-st-red font-semibold">STEP 02</span>
+        <h3 class="font-display font-bold mt-2 mb-1">Set your study goals</h3>
+        <p class="text-xs text-st-grey leading-relaxed">Define weekly and monthly hour targets that match your schedule.</p>
+      </div>
+      <div class="st-card p-5">
+        <span class="font-mono-num text-xs text-st-red font-semibold">STEP 03</span>
+        <h3 class="font-display font-bold mt-2 mb-1">Start a focus session</h3>
+        <p class="text-xs text-st-grey leading-relaxed">Pick a task and run a distraction-free Pomodoro timer.</p>
+      </div>
+      <div class="st-card p-5">
+        <span class="font-mono-num text-xs text-st-red font-semibold">STEP 04</span>
+        <h3 class="font-display font-bold mt-2 mb-1">Connect with friends</h3>
+        <p class="text-xs text-st-grey leading-relaxed">See live study statuses, share updates, and send nudges.</p>
+      </div>
+      <div class="st-card p-5">
+        <span class="font-mono-num text-xs text-st-red font-semibold">STEP 05</span>
+        <h3 class="font-display font-bold mt-2 mb-1">Track your progress</h3>
+        <p class="text-xs text-st-grey leading-relaxed">Build streaks and review your complete session history.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Community CTA -->
+<section id="community-preview" class="py-20 bg-st-black text-white dot-matrix-dark">
+  <div class="max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6">
+    <p class="font-mono-num text-xs uppercase tracking-widest text-st-red">Built for Students</p>
+    <h2 class="font-display text-3xl sm:text-4xl font-bold tracking-tight">Ready to build an unbreakable study habit?</h2>
+    <p class="text-white/70 max-w-xl mx-auto text-sm sm:text-base">
+      Join Study Tracker today—track every focus block, hit your weekly targets, and grow alongside motivated peers.
+    </p>
+    <div class="pt-2 flex justify-center gap-3">
+      <a href="{% url 'register' %}" class="px-6 py-3.5 rounded-xl bg-st-red text-white font-semibold text-sm hover:opacity-90 transition">Create Free Account</a>
+      <a href="{% url 'login' %}" class="px-6 py-3.5 rounded-xl border border-white/25 text-white font-semibold text-sm hover:bg-white/10 transition">Sign In</a>
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer class="bg-white border-t border-st-border py-10">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-st-grey">
+    <div class="flex items-center gap-2 font-display font-bold text-st-black">
+      <span class="w-2 h-2 rounded-full bg-st-red"></span>
+      Study Tracker
+    </div>
+    <div class="flex flex-wrap items-center gap-6">
+      <a href="#how-it-works" class="hover:text-st-black transition">About</a>
+      <a href="#features" class="hover:text-st-black transition">Features</a>
+      <a href="mailto:hello@studytracker.app" class="hover:text-st-black transition">Contact</a>
+      <a href="#home" class="hover:text-st-black transition">Privacy Policy</a>
+    </div>
+    <p class="font-mono-num text-xs">&copy; {% now "Y" %} Study Tracker. All rights reserved.</p>
+  </div>
+</footer>
+{% endblock %}

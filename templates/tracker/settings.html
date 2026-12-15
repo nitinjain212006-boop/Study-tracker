@@ -1,0 +1,56 @@
+{% extends "app_base.html" %}
+{% block title %}Settings — Study Tracker{% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-2xl">
+  <div>
+    <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Preferences</p>
+    <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Settings</h1>
+    <p class="text-sm text-st-grey mt-1">Customize your daily study goal and default Pomodoro timer behavior.</p>
+  </div>
+
+  <div class="st-card p-6">
+    <form method="post" class="space-y-5">
+      {% csrf_token %}
+      <div>
+        <label for="id_daily_goal_minutes" class="block text-xs font-mono-num uppercase text-st-grey mb-1.5">Daily Study Goal (Minutes)</label>
+        <input type="number" name="daily_goal_minutes" id="id_daily_goal_minutes" min="15" max="720" value="{{ form.daily_goal_minutes.value }}" required class="st-input font-mono-num" />
+        {% for error in form.daily_goal_minutes.errors %}<p class="text-xs text-st-red mt-1">{{ error }}</p>{% endfor %}
+      </div>
+
+      <div class="grid sm:grid-cols-3 gap-4 pt-2 border-t border-st-border">
+        <div>
+          <label for="id_focus_duration" class="block text-xs font-mono-num uppercase text-st-grey mb-1.5">Focus (min)</label>
+          <input type="number" name="focus_duration" id="id_focus_duration" min="1" max="120" value="{{ form.focus_duration.value }}" required class="st-input font-mono-num" />
+        </div>
+        <div>
+          <label for="id_short_break_duration" class="block text-xs font-mono-num uppercase text-st-grey mb-1.5">Short Break (min)</label>
+          <input type="number" name="short_break_duration" id="id_short_break_duration" min="1" max="45" value="{{ form.short_break_duration.value }}" required class="st-input font-mono-num" />
+        </div>
+        <div>
+          <label for="id_long_break_duration" class="block text-xs font-mono-num uppercase text-st-grey mb-1.5">Long Break (min)</label>
+          <input type="number" name="long_break_duration" id="id_long_break_duration" min="1" max="60" value="{{ form.long_break_duration.value }}" required class="st-input font-mono-num" />
+        </div>
+      </div>
+
+      <div class="space-y-3 pt-3 border-t border-st-border">
+        <label class="flex items-center justify-between text-sm">
+          <span>Play sound notification when a session completes</span>
+          <input type="checkbox" name="sound_enabled" {% if form.sound_enabled.value %}checked{% endif %} class="w-4 h-4 accent-st-red" />
+        </label>
+        <label class="flex items-center justify-between text-sm">
+          <span>Auto-start breaks after Focus session</span>
+          <input type="checkbox" name="auto_start_breaks" {% if form.auto_start_breaks.value %}checked{% endif %} class="w-4 h-4 accent-st-red" />
+        </label>
+        <label class="flex items-center justify-between text-sm">
+          <span>Auto-start Focus session after break</span>
+          <input type="checkbox" name="auto_start_focus" {% if form.auto_start_focus.value %}checked{% endif %} class="w-4 h-4 accent-st-red" />
+        </label>
+      </div>
+
+      <button type="submit" class="px-6 py-3 rounded-xl bg-st-black text-white font-semibold text-sm hover:bg-st-red transition">
+        Save Settings
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

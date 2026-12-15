@@ -1,0 +1,212 @@
+{% extends "app_base.html" %}
+{% block title %}Dashboard — Study Tracker{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <!-- Header & Quick-Start -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Workspace Overview</p>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">
+        Welcome back, {{ request.user.first_name|default:request.user.username }}.
+      </h1>
+    </div>
+    <a href="{% url 'pomodoro' %}" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-st-red text-white font-semibold text-sm hover:opacity-90 transition shadow-sm">
+      <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      Quick-Start Pomodoro
+    </a>
+  </div>
+
+  <!-- Top KPI Cards -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="st-card p-5">
+      <p class="font-mono-num text-[11px] uppercase tracking-wider text-st-grey">Today's Study</p>
+      <p class="font-mono-num text-2xl sm:text-3xl font-bold mt-2">{{ metrics.today_hours_fmt }}</p>
+      <p class="text-xs text-st-grey mt-1">Goal: {{ request.user.profile.daily_goal_minutes }}m daily</p>
+    </div>
+
+    <div class="st-card p-5">
+      <p class="font-mono-num text-[11px] uppercase tracking-wider text-st-grey">Pomodoros Today</p>
+      <p class="font-mono-num text-2xl sm:text-3xl font-bold mt-2">{{ metrics.today_sessions_count }}</p>
+      <p class="text-xs text-st-grey mt-1">Completed focus blocks</p>
+    </div>
+
+    <div class="st-card p-5">
+      <p class="font-mono-num text-[11px] uppercase tracking-wider text-st-grey">Current Streak</p>
+      <p class="font-mono-num text-2xl sm:text-3xl font-bold mt-2 flex items-baseline gap-1.5">
+        {{ request.user.profile.current_streak }}
+        <span class="text-xs font-normal text-st-grey">days</span>
+      </p>
+      <p class="text-xs text-st-grey mt-1">Best: {{ request.user.profile.longest_streak }} days</p>
+    </div>
+
+    <div class="st-card p-5">
+      <p class="font-mono-num text-[11px] uppercase tracking-wider text-st-grey">Friends Live</p>
+      <p class="font-mono-num text-2xl sm:text-3xl font-bold mt-2 flex items-center gap-2">
+        {{ studying_friends|length }}
+        {% if studying_friends %}
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+        {% endif %}
+      </p>
+      <p class="text-xs text-st-grey mt-1">Currently studying now</p>
+    </div>
+  </div>
+
+  <!-- Weekly Chart & Target Progress -->
+  <div class="grid lg:grid-cols-12 gap-6">
+    <!-- 7-Day Focus Chart -->
+    <div class="lg:col-span-7 st-card p-6">
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <h2 class="font-display font-bold text-lg">Weekly Focus Activity</h2>
+          <p class="text-xs text-st-grey">Minutes studied across the last 7 days</p>
+        </div>
+        <span class="font-mono-num text-xs px-2.5 py-1 rounded-full bg-st-bg border border-st-border">
+          {{ metrics.week_hours }}h this week
+        </span>
+      </div>
+
+      <div class="grid grid-cols-7 gap-2 sm:gap-3 items-end h-44 pt-4">
+        {% for day in metrics.daily_series %}
+        <div class="flex flex-col items-center justify-end h-full gap-2">
+          <span class="font-mono-num text-[10px] text-st-grey">{{ day.minutes }}m</span>
+          <div class="w-full max-w-[36px] bg-st-bg rounded-lg h-28 flex items-end overflow-hidden border border-st-border/70">
+            <div class="w-full rounded-t-md transition-all duration-300 {% if forloop.last %}bg-st-red{% else %}bg-st-black{% endif %}" style="height: {{ day.height_pct }}%;"></div>
+          </div>
+          <span class="font-mono-num text-[11px] {% if forloop.last %}font-bold text-st-black{% else %}text-st-grey{% endif %}">{{ day.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Weekly & Monthly Target Progress -->
+    <div class="lg:col-span-5 st-card p-6 flex flex-col justify-between gap-5">
+      <div class="flex items-center justify-between">
+        <h2 class="font-display font-bold text-lg">Study Targets</h2>
+        <a href="{% url 'targets' %}" class="text-xs font-mono-num text-st-red hover:underline">Edit Targets &rarr;</a>
+      </div>
+
+      <div class="space-y-5">
+        <div>
+          <div class="flex items-center justify-between text-sm mb-2">
+            <span class="font-medium">Weekly Target</span>
+            <span class="font-mono-num text-xs">
+              <strong>{{ metrics.week_hours }}h</strong> / {{ metrics.weekly_goal.target_hours }}h ({{ metrics.weekly_pct }}%)
+            </span>
+          </div>
+          <div class="st-progress-track h-2.5">
+            <div class="st-progress-fill h-full" style="width: {{ metrics.weekly_pct }}%;"></div>
+          </div>
+          <p class="text-xs text-st-grey mt-1.5">{{ metrics.weekly_remaining_hours }}h remaining this week</p>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-sm mb-2">
+            <span class="font-medium">Monthly Target</span>
+            <span class="font-mono-num text-xs">
+              <strong>{{ metrics.month_hours }}h</strong> / {{ metrics.monthly_goal.target_hours }}h ({{ metrics.monthly_pct }}%)
+            </span>
+          </div>
+          <div class="st-progress-track h-2.5">
+            <div class="h-full bg-st-black transition-all duration-300" style="width: {{ metrics.monthly_pct }}%;"></div>
+          </div>
+          <p class="text-xs text-st-grey mt-1.5">{{ metrics.monthly_remaining_hours }}h remaining this month</p>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-st-border flex items-center justify-between text-xs text-st-grey">
+        <span>Active tasks: <strong class="text-st-black font-mono-num">{{ active_tasks|length }}</strong></span>
+        <a href="{% url 'pomodoro' %}" class="text-st-black font-medium hover:text-st-red transition">Manage tasks &rarr;</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Friends Studying & Recent Activity -->
+  <div class="grid lg:grid-cols-12 gap-6">
+    <!-- Friends Live Status -->
+    <div class="lg:col-span-5 st-card p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-display font-bold text-lg">Friends Studying</h2>
+        <a href="{% url 'friends' %}" class="text-xs font-mono-num text-st-grey hover:text-st-black">View all &rarr;</a>
+      </div>
+
+      {% if friends %}
+      <div class="space-y-3">
+        {% for f in friends %}
+        <div class="flex items-center justify-between p-3 rounded-xl border border-st-border bg-st-bg/40">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="relative shrink-0">
+              <span class="w-9 h-9 rounded-full bg-st-black text-white font-mono-num text-xs font-semibold flex items-center justify-center">
+                {{ f.profile.initials }}
+              </span>
+              <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white {% if f.profile.is_studying %}bg-emerald-500{% else %}bg-zinc-400{% endif %}"></span>
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold truncate">{{ f.user.get_full_name|default:f.user.username }}</p>
+              <p class="text-xs text-st-grey truncate">
+                {% if f.profile.is_studying %}
+                  Studying {{ f.profile.current_subject|default:"Focus" }} &middot; {{ f.profile.current_study_minutes }}m
+                {% else %}
+                  Offline &middot; {{ f.today_minutes }}m today
+                {% endif %}
+              </p>
+            </div>
+          </div>
+
+          <form method="post" action="{% url 'send_nudge' f.user.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="dashboard" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg border border-st-border bg-white text-xs font-mono-num hover:border-st-red hover:text-st-red transition">
+              Nudge
+            </button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="text-center py-8 border border-dashed border-st-border rounded-xl">
+        <p class="text-sm text-st-grey">No friends connected yet.</p>
+        <a href="{% url 'friends' %}" class="inline-block mt-2 text-xs font-semibold text-st-red hover:underline">Find study partners &rarr;</a>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="lg:col-span-7 st-card p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-display font-bold text-lg">Recent Activity</h2>
+        <a href="{% url 'history' %}" class="text-xs font-mono-num text-st-grey hover:text-st-black">Full history &rarr;</a>
+      </div>
+
+      {% if recent_sessions %}
+      <div class="divide-y divide-st-border">
+        {% for s in recent_sessions %}
+        <div class="py-3 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0 {% if s.session_type == 'focus' %}bg-st-red{% else %}bg-st-black{% endif %}"></span>
+            <div class="min-w-0">
+              <p class="text-sm font-medium truncate">
+                {{ s.get_session_type_display }}
+                {% if s.subject %}&middot; <span class="text-st-grey">{{ s.subject }}</span>{% endif %}
+              </p>
+              <p class="text-xs text-st-grey font-mono-num">{{ s.completed_at|date:"M d, h:i A" }}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-mono-num text-sm font-semibold">{{ s.duration_minutes }}m</span>
+            <span class="text-[11px] font-mono-num px-2 py-0.5 rounded-full {% if s.status == 'completed' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-st-bg text-st-grey border border-st-border{% endif %}">
+              {{ s.get_status_display }}
+            </span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="text-center py-8 border border-dashed border-st-border rounded-xl">
+        <p class="text-sm text-st-grey">No study sessions logged yet.</p>
+        <a href="{% url 'pomodoro' %}" class="inline-block mt-2 text-xs font-semibold text-st-red hover:underline">Start your first Pomodoro &rarr;</a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

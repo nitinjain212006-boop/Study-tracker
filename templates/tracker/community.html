@@ -1,0 +1,100 @@
+{% extends "app_base.html" %}
+{% block title %}Study Community — Study Tracker{% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-4xl">
+  <div>
+    <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Peer Feed</p>
+    <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Study Community</h1>
+    <p class="text-sm text-st-grey mt-1">Share study updates, celebrate milestones, and encourage fellow students.</p>
+  </div>
+
+  <!-- Create Post Card -->
+  <div class="st-card p-6">
+    <form method="post" class="space-y-3">
+      {% csrf_token %}
+      <textarea name="content" rows="3" required maxlength="1000" class="st-input" placeholder="Share a study milestone, tip, or session update..."></textarea>
+      <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div class="flex flex-wrap gap-2.5 flex-1">
+          <input type="text" name="study_tag" maxlength="60" class="st-input sm:w-48 text-sm" placeholder="Topic tag (e.g. Calculus)" />
+          <input type="number" name="duration_minutes" min="1" max="600" class="st-input sm:w-40 text-sm font-mono-num" placeholder="Mins studied (opt.)" />
+        </div>
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-st-black text-white font-semibold text-sm hover:bg-st-red transition shrink-0">
+          Post Update
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Posts Feed -->
+  <div class="space-y-4">
+    {% for post in posts %}
+    <article class="st-card p-6 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-full bg-st-black text-white font-mono-num text-xs font-semibold flex items-center justify-center shrink-0">
+            {{ post.author.profile.initials }}
+          </span>
+          <div>
+            <p class="text-sm font-semibold">
+              {{ post.author.get_full_name|default:post.author.username }}
+              <span class="font-mono-num text-xs text-st-grey font-normal">@{{ post.author.username }}</span>
+            </p>
+            <p class="text-xs text-st-grey font-mono-num">{{ post.created_at|timesince }} ago</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          {% if post.study_tag %}
+          <span class="px-2.5 py-1 rounded-full bg-st-bg border border-st-border text-xs font-mono-num">{{ post.study_tag }}</span>
+          {% endif %}
+          {% if post.duration_minutes %}
+          <span class="px-2.5 py-1 rounded-full bg-st-black text-white text-xs font-mono-num">{{ post.duration_minutes }}m</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <p class="text-sm sm:text-base leading-relaxed whitespace-pre-line">{{ post.content }}</p>
+
+      <div class="flex items-center justify-between pt-3 border-t border-st-border">
+        <form method="post" action="{% url 'encourage_post' post.id %}">
+          {% csrf_token %}
+          <button type="submit" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-mono-num transition {% if request.user in post.encouragements.all %}border-st-red bg-red-50 text-st-red font-semibold{% else %}border-st-border hover:border-st-black text-st-grey hover:text-st-black{% endif %}">
+            <span>&hearts;</span>
+            <span>Encourage</span>
+            <span>({{ post.encouragements.count }})</span>
+          </button>
+        </form>
+        <span class="font-mono-num text-xs text-st-grey">{{ post.comments.count }} comment{{ post.comments.count|pluralize }}</span>
+      </div>
+
+      <!-- Comments -->
+      {% if post.comments.all %}
+      <div class="space-y-2.5 pt-2">
+        {% for comment in post.comments.all %}
+        <div class="p-3 rounded-xl bg-st-bg/70 border border-st-border/70 text-sm">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-semibold">{{ comment.author.get_full_name|default:comment.author.username }}</span>
+            <span class="font-mono-num text-st-grey">{{ comment.created_at|timesince }} ago</span>
+          </div>
+          <p class="text-st-black">{{ comment.content }}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'comment_post' post.id %}" class="flex gap-2 pt-1">
+        {% csrf_token %}
+        <input type="text" name="content" required maxlength="500" class="st-input text-sm" placeholder="Write an encouraging comment..." />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-st-bg border border-st-border text-xs font-semibold hover:border-st-black transition shrink-0">
+          Reply
+        </button>
+      </form>
+    </article>
+    {% empty %}
+    <div class="st-card p-10 text-center text-st-grey">
+      No posts yet. Be the first to share a study update!
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

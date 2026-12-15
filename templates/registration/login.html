@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Login — Study Tracker{% endblock %}
+{% block body %}
+<div class="min-h-screen dot-matrix flex flex-col justify-center items-center px-4 py-12">
+  <a href="{% url 'landing' %}" class="flex items-center gap-2.5 mb-8">
+    <span class="w-8 h-8 rounded-lg bg-st-black flex items-center justify-center">
+      <span class="grid grid-cols-2 gap-0.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-st-red"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+      </span>
+    </span>
+    <span class="font-display font-bold tracking-tight text-lg">Study Tracker</span>
+  </a>
+
+  <div class="st-card w-full max-w-md p-6 sm:p-8 shadow-sm">
+    <div class="mb-6">
+      <h1 class="font-display text-2xl font-bold">Welcome back</h1>
+      <p class="text-sm text-st-grey mt-1">Sign in to continue your focus streak.</p>
+    </div>
+
+    {% if form.errors %}
+    <div class="mb-4 p-3 rounded-xl border border-st-red bg-red-50 text-xs text-st-black">
+      Invalid username or password. Please try again.
+    </div>
+    {% endif %}
+
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      <div>
+        <label for="id_username" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Username</label>
+        <input type="text" name="username" id="id_username" required autofocus class="st-input" placeholder="your_username" />
+      </div>
+      <div>
+        <label for="id_password" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Password</label>
+        <input type="password" name="password" id="id_password" required class="st-input" placeholder="••••••••" />
+      </div>
+      <button type="submit" class="w-full py-3 rounded-xl bg-st-black text-white font-semibold text-sm hover:bg-st-red transition">
+        Sign In
+      </button>
+    </form>
+
+    <p class="text-center text-sm text-st-grey mt-6">
+      New to Study Tracker?
+      <a href="{% url 'register' %}" class="text-st-black font-semibold hover:text-st-red transition">Create an account</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,168 @@
+{% extends "app_base.html" %}
+{% block title %}Friends & Live Status — Study Tracker{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Accountability Network</p>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Friends &amp; Live Study Status</h1>
+    </div>
+    <form method="get" class="flex gap-2">
+      <input type="text" name="q" value="{{ query }}" placeholder="Search students..." class="st-input sm:w-64 text-sm" />
+      <button type="submit" class="px-4 py-2 rounded-xl bg-st-black text-white text-sm font-semibold hover:bg-st-red transition">Search</button>
+    </form>
+  </div>
+
+  <!-- Incoming Friend Requests -->
+  {% if incoming_requests %}
+  <div class="st-card p-5 border-st-black">
+    <h2 class="font-display font-bold text-base mb-3">Pending Friend Requests</h2>
+    <div class="grid sm:grid-cols-2 gap-3">
+      {% for req in incoming_requests %}
+      <div class="p-3.5 rounded-xl bg-st-bg border border-st-border flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-9 h-9 rounded-full bg-st-black text-white font-mono-num text-xs font-semibold flex items-center justify-center shrink-0">
+            {{ req.from_user.profile.initials }}
+          </span>
+          <div class="min-w-0">
+            <p class="text-sm font-semibold truncate">{{ req.from_user.get_full_name|default:req.from_user.username }}</p>
+            <p class="text-xs font-mono-num text-st-grey">@{{ req.from_user.username }}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <form method="post" action="{% url 'friend_respond' req.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="decision" value="accept" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-st-black text-white text-xs font-semibold hover:bg-st-red transition">Accept</button>
+          </form>
+          <form method="post" action="{% url 'friend_respond' req.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="decision" value="decline" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg border border-st-border bg-white text-xs font-medium hover:border-st-black">Decline</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Friends List with Live Status & Nudge -->
+  <div class="grid lg:grid-cols-12 gap-6 items-start">
+    <div class="lg:col-span-8 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-display font-bold text-lg">Your Friends ({{ friends|length }})</h2>
+        <div class="flex items-center gap-4 text-xs font-mono-num text-st-grey">
+          <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Studying</span>
+          <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-zinc-400"></span> Offline</span>
+        </div>
+      </div>
+
+      {% if friends %}
+      <div class="grid sm:grid-cols-2 gap-4">
+        {% for f in friends %}
+        <div class="st-card p-5 flex flex-col justify-between gap-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="relative shrink-0">
+                <span class="w-11 h-11 rounded-full bg-st-black text-white font-mono-num text-xs font-semibold flex items-center justify-center">
+                  {{ f.profile.initials }}
+                </span>
+                <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white {% if f.profile.is_studying %}bg-emerald-500{% else %}bg-zinc-400{% endif %}"></span>
+              </div>
+              <div class="min-w-0">
+                <p class="font-semibold text-sm truncate">{{ f.user.get_full_name|default:f.user.username }}</p>
+                <p class="text-xs font-mono-num text-st-grey truncate">@{{ f.user.username }}</p>
+              </div>
+            </div>
+            <form method="post" action="{% url 'friend_remove' f.user.id %}" onsubmit="return confirm('Remove @{{ f.user.username }} from friends?');">
+              {% csrf_token %}
+              <button type="submit" class="text-xs text-st-grey hover:text-st-red" title="Remove friend">&times;</button>
+            </form>
+          </div>
+
+          <div class="p-3 rounded-xl bg-st-bg/60 border border-st-border text-xs space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono-num uppercase text-st-grey">Status</span>
+              {% if f.profile.is_studying %}
+              <span class="font-mono-num font-semibold text-emerald-700">Studying ({{ f.profile.current_study_minutes }}m)</span>
+              {% else %}
+              <span class="font-mono-num text-st-grey">Offline</span>
+              {% endif %}
+            </div>
+            {% if f.profile.is_studying and f.profile.current_subject %}
+            <div class="flex items-center justify-between">
+              <span class="font-mono-num uppercase text-st-grey">Subject</span>
+              <span class="font-medium truncate max-w-[150px]">{{ f.profile.current_subject }}</span>
+            </div>
+            {% endif %}
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-mono-num uppercase text-st-grey">Daily Progress</span>
+                <span class="font-mono-num">{{ f.today_minutes }} / {{ f.daily_goal_minutes }}m</span>
+              </div>
+              <div class="st-progress-track h-1.5">
+                <div class="st-progress-fill h-full" style="width: {{ f.daily_pct }}%;"></div>
+              </div>
+            </div>
+            {% if f.last_session %}
+            <p class="text-[11px] text-st-grey pt-1">
+              Last: {{ f.last_session.get_session_type_display }} ({{ f.last_session.duration_minutes }}m) &middot; {{ f.last_session.completed_at|timesince }} ago
+            </p>
+            {% endif %}
+          </div>
+
+          <!-- Nudge Form -->
+          <form method="post" action="{% url 'send_nudge' f.user.id %}" class="flex gap-2">
+            {% csrf_token %}
+            <select name="message" class="st-input text-xs py-2">
+              {% for nudge in preset_nudges %}
+              <option value="{{ nudge }}">{{ nudge }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-st-red text-white text-xs font-semibold hover:opacity-90 transition shrink-0">
+              Nudge
+            </button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="st-card p-8 text-center text-st-grey">
+        You haven't added any study friends yet. Send a request to a student on the right!
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Discover Students -->
+    <div class="lg:col-span-4 st-card p-5 space-y-4">
+      <h2 class="font-display font-bold text-base">Find Study Partners</h2>
+      {% if suggestions %}
+      <div class="space-y-3">
+        {% for s in suggestions %}
+        <div class="flex items-center justify-between gap-2 p-3 rounded-xl border border-st-border">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-8 h-8 rounded-full bg-st-black text-white font-mono-num text-[11px] font-semibold flex items-center justify-center shrink-0">
+              {{ s.profile.initials }}
+            </span>
+            <div class="min-w-0">
+              <p class="text-sm font-medium truncate">{{ s.get_full_name|default:s.username }}</p>
+              <p class="text-[11px] text-st-grey truncate">{{ s.profile.major_or_goal|default:"Student" }}</p>
+            </div>
+          </div>
+          <form method="post" action="{% url 'friend_request' s.id %}">
+            {% csrf_token %}
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-st-bg border border-st-border text-xs font-semibold hover:border-st-black transition shrink-0">
+              + Add
+            </button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-xs text-st-grey">No matching students found.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

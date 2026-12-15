@@ -1,0 +1,74 @@
+{% extends "app_base.html" %}
+{% block title %}User Profile — Study Tracker{% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-4xl">
+  <div>
+    <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Student Identity</p>
+    <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">User Profile</h1>
+  </div>
+
+  <div class="grid md:grid-cols-12 gap-6 items-start">
+    <!-- Profile Summary -->
+    <div class="md:col-span-5 st-card p-6 space-y-5">
+      <div class="flex items-center gap-4">
+        <span class="w-16 h-16 rounded-2xl bg-st-black text-white font-mono-num text-xl font-bold flex items-center justify-center shrink-0">
+          {{ profile.initials }}
+        </span>
+        <div class="min-w-0">
+          <h2 class="font-display text-xl font-bold truncate">{{ request.user.get_full_name|default:request.user.username }}</h2>
+          <p class="font-mono-num text-xs text-st-grey">@{{ request.user.username }}</p>
+          <p class="text-xs text-st-red font-medium mt-1">{{ profile.major_or_goal|default:"Student" }}</p>
+        </div>
+      </div>
+
+      {% if profile.bio %}
+      <p class="text-sm text-st-grey leading-relaxed border-t border-st-border pt-4">{{ profile.bio }}</p>
+      {% endif %}
+
+      <div class="grid grid-cols-2 gap-3 pt-4 border-t border-st-border">
+        <div class="p-3 rounded-xl bg-st-bg">
+          <p class="font-mono-num text-[10px] uppercase text-st-grey">Current Streak</p>
+          <p class="font-mono-num text-xl font-bold mt-1">{{ profile.current_streak }}d</p>
+        </div>
+        <div class="p-3 rounded-xl bg-st-bg">
+          <p class="font-mono-num text-[10px] uppercase text-st-grey">Month Hours</p>
+          <p class="font-mono-num text-xl font-bold mt-1">{{ metrics.month_hours }}h</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit Profile Form -->
+    <div class="md:col-span-7 st-card p-6">
+      <h2 class="font-display font-bold text-lg mb-4">Edit Profile Details</h2>
+      <form method="post" class="space-y-4">
+        {% csrf_token %}
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label for="id_first_name" class="block text-xs font-mono-num uppercase text-st-grey mb-1.5">First Name</label>
+            <input type="text" name="first_name" id="id_first_name" value="{{ form.first_name.value }}" required class="st-input" />
+          </div>
+          <div>
+            <label for="id_last_name" class="block text-xs font-mono-num uppercase text-st-grey mb-1.5">Last Name</label>
+            <input type="text" name="last_name" id="id_last_name" value="{{ form.last_name.value|default:'' }}" class="st-input" />
+          </div>
+        </div>
+        <div>
+          <label for="id_email" class="block text-xs font-mono-num uppercase text-st-grey mb-1.5">Email</label>
+          <input type="email" name="email" id="id_email" value="{{ form.email.value }}" required class="st-input" />
+        </div>
+        <div>
+          <label for="id_major_or_goal" class="block text-xs font-mono-num uppercase text-st-grey mb-1.5">Major / Primary Goal</label>
+          <input type="text" name="major_or_goal" id="id_major_or_goal" value="{{ form.major_or_goal.value|default:'' }}" class="st-input" />
+        </div>
+        <div>
+          <label for="id_bio" class="block text-xs font-mono-num uppercase text-st-grey mb-1.5">Bio</label>
+          <textarea name="bio" id="id_bio" rows="3" maxlength="300" class="st-input">{{ form.bio.value|default:'' }}</textarea>
+        </div>
+        <button type="submit" class="px-6 py-3 rounded-xl bg-st-black text-white font-semibold text-sm hover:bg-st-red transition">
+          Save Profile
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
