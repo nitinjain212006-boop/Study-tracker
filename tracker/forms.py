@@ -1,8 +1,54 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import User
 
 from .models import Comment, CommunityPost, StudyRoom, Task, UserProfile
+
+
+class EmailOrUsernameAuthenticationForm(AuthenticationForm):
+    """Allow students to sign in with either their username or email (case-insensitive)."""
+
+    username = forms.CharField(
+        label='Username or Email',
+        max_length=254,
+        widget=forms.TextInput(
+            attrs={
+                'autofocus': True,
+                'autocapitalize': 'none',
+                'autocorrect': 'off',
+                'spellcheck': 'false',
+                'autocomplete': 'username',
+                'placeholder': 'username or email@example.com',
+            }
+        ),
+    )
+
+    error_messages = {
+        'invalid_login': 'Invalid username/email or password. Please check your spelling and try again.',
+        'inactive': 'This account is inactive.',
+    }
+
+    def clean(self):
+        identifier = (self.cleaned_data.get('username') or '').strip()
+        password = self.cleaned_data.get('password')
+
+        if identifier and password:
+            resolved_username = identifier
+            exact_user = User.objects.filter(username__iexact=identifier).first()
+            if exact_user:
+                resolved_username = exact_user.username
+            elif '@' in identifier:
+                email_matches = list(User.objects.filter(email__iexact=identifier)[:5])
+                for candidate in email_matches:
+                    if candidate.check_password(password):
+                        resolved_username = candidate.username
+                        break
+                else:
+                    if email_matches:
+                        resolved_username = email_matches[0].username
+            self.cleaned_data['username'] = resolved_username
+
+        return super().clean()
 
 
 class RegisterForm(UserCreationForm):
@@ -19,8 +65,14 @@ class RegisterForm(UserCreationForm):
         model = User
         fields = ('username', 'first_name', 'last_name', 'email', 'password1', 'password2')
 
+    def clean_username(self):
+        username = (self.cleaned_data.get('username') or '').strip()
+        if User.objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError('A user with that username already exists.')
+        return username
+
     def clean_email(self):
-        email = self.cleaned_data.get('email', '').strip().lower()
+        email = (self.cleaned_data.get('email') or '').strip().lower()
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError('An account with this email already exists.')
         return email
@@ -78,6 +130,15 @@ class CommentForm(forms.ModelForm):
 
 
 class StudyRoomForm(forms.ModelForm):
+    timer_style = forms.ChoiceField(
+        choices=StudyRoom.TIMER_STYLE_CHOICES,
+        required=False,
+        initial='individual',
+    )
+
     class Meta:
         model = StudyRoom
-        fields = ('name', 'subject', 'focus_duration', 'short_break_duration', 'long_break_duration')
+        fields = ('name', 'subject', 'timer_style', 'focus_duration', 'short_break_duration', 'long_break_duration')
+
+    def clean_timer_style(self):
+        return self.cleaned_data.get('timer_style') or 'synced'

@@ -143,7 +143,7 @@
     }
   }
 
-  async function syncLiveStatus(isStudying) {
+  async function syncLiveStatus(isActive) {
     const task = getSelectedTask();
     try {
       await fetch('/api/timer/status/', {
@@ -153,7 +153,10 @@
           'X-CSRFToken': csrfToken,
         },
         body: JSON.stringify({
-          is_studying: isStudying && state.mode === 'focus',
+          is_studying: isActive && state.mode === 'focus',
+          is_break: isActive && (state.mode === 'short_break' || state.mode === 'long_break'),
+          is_active: isActive,
+          mode: state.mode,
           subject: task.subject,
         }),
       });

@@ -20,20 +20,40 @@
       <p class="text-sm text-st-grey mt-1">Study Smarter. Stay Consistent. Grow Together.</p>
     </div>
 
-    <form method="post" class="space-y-4">
+    {% if form.non_field_errors %}
+    <div class="mb-4 p-3 rounded-xl border border-st-red bg-red-50 text-xs text-st-black space-y-1">
+      {% for error in form.non_field_errors %}
+      <p>{{ error }}</p>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" id="register-form" class="space-y-4">
       {% csrf_token %}
       {% if next %}<input type="hidden" name="next" value="{{ next }}" />{% endif %}
       {% for field in form %}
       <div>
         <label for="{{ field.id_for_label }}" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">{{ field.label }}</label>
-        <input
-          type="{{ field.field.widget.input_type|default:'text' }}"
-          name="{{ field.html_name }}"
-          id="{{ field.id_for_label }}"
-          value="{{ field.value|default:'' }}"
-          {% if field.field.required %}required{% endif %}
-          class="st-input"
-        />
+        <div class="relative">
+          <input
+            type="{{ field.field.widget.input_type|default:'text' }}"
+            name="{{ field.html_name }}"
+            id="{{ field.id_for_label }}"
+            value="{{ field.value|default:'' }}"
+            {% if field.field.required %}required{% endif %}
+            {% if field.html_name == 'username' %}autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"
+            {% elif field.html_name == 'email' %}autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" inputmode="email"
+            {% elif field.html_name == 'first_name' %}autocomplete="given-name"
+            {% elif field.html_name == 'last_name' %}autocomplete="family-name"
+            {% elif field.html_name == 'password1' or field.html_name == 'password2' %}autocomplete="new-password"{% endif %}
+            class="st-input {% if field.field.widget.input_type == 'password' %}pr-16{% endif %}"
+          />
+          {% if field.field.widget.input_type == 'password' %}
+          <button type="button" data-toggle-pw="{{ field.id_for_label }}" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono-num text-st-grey hover:text-st-black px-1.5 py-1">
+            Show
+          </button>
+          {% endif %}
+        </div>
         {% if field.help_text %}
         <p class="text-[11px] text-st-grey mt-1">{{ field.help_text|striptags }}</p>
         {% endif %}
@@ -43,7 +63,7 @@
       </div>
       {% endfor %}
 
-      <button type="submit" class="w-full py-3 rounded-xl bg-st-red text-white font-semibold text-sm hover:opacity-90 transition">
+      <button type="submit" id="register-submit-btn" class="w-full py-3 rounded-xl bg-st-red text-white font-semibold text-sm hover:opacity-90 transition disabled:opacity-60">
         Create Account
       </button>
     </form>
@@ -54,4 +74,47 @@
     </p>
   </div>
 </div>
+
+<script>
+  (function () {
+    const form = document.getElementById('register-form');
+    const btn = document.getElementById('register-submit-btn');
+    const userInput = document.getElementById('id_username');
+    const emailInput = document.getElementById('id_email');
+
+    if (form && btn) {
+      let submitted = false;
+      form.addEventListener('submit', (e) => {
+        if (submitted) {
+          e.preventDefault();
+          return;
+        }
+        if (userInput) userInput.value = userInput.value.trim();
+        if (emailInput) emailInput.value = emailInput.value.trim();
+        submitted = true;
+        btn.disabled = true;
+        btn.textContent = 'Creating account...';
+      });
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted) {
+          window.location.reload();
+        } else {
+          submitted = false;
+          btn.disabled = false;
+          btn.textContent = 'Create Account';
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-toggle-pw]').forEach((toggle) => {
+      toggle.addEventListener('click', () => {
+        const input = document.getElementById(toggle.dataset.togglePw);
+        if (!input) return;
+        const isPw = input.type === 'password';
+        input.type = isPw ? 'text' : 'password';
+        toggle.textContent = isPw ? 'Hide' : 'Show';
+      });
+    });
+  })();
+</script>
 {% endblock %}

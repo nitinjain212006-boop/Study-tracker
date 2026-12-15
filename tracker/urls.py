@@ -2,6 +2,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from . import views
+from .forms import EmailOrUsernameAuthenticationForm
 
 urlpatterns = [
     path('', views.landing_view, name='landing'),
@@ -10,6 +11,7 @@ urlpatterns = [
         'login/',
         auth_views.LoginView.as_view(
             template_name='registration/login.html',
+            authentication_form=EmailOrUsernameAuthenticationForm,
             redirect_authenticated_user=True,
         ),
         name='login',
@@ -59,6 +61,7 @@ urlpatterns = [
     path('api/friends/live/', views.api_friends_live, name='api_friends_live'),
     path('api/rooms/<str:code>/state/', views.api_room_state, name='api_room_state'),
     path('api/rooms/<str:code>/timer/', views.api_room_timer, name='api_room_timer'),
+    path('api/rooms/<str:code>/my-timer/', views.api_room_member_timer, name='api_room_member_timer'),
     path('api/rooms/<str:code>/task/', views.api_room_task, name='api_room_task'),
     path('api/rooms/<str:code>/invite/', views.api_room_invite, name='api_room_invite'),
     path('api/rooms/<str:code>/message/', views.api_room_message, name='api_room_message'),

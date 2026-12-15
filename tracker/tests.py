@@ -362,3 +362,142 @@ class StudyTrackerAppTests(TestCase):
         self.assertEqual(close_res.status_code, 302)
         room.refresh_from_db()
         self.assertFalse(room.is_active)
+
+    def test_case_insensitive_username_and_email_login_and_registration(self):
+        # Case-insensitive + whitespace-trimmed username login
+        res = self.client.post(
+            reverse('login'),
+            {'username': '  ALICE  ', 'password': 'StrongPassword123!'},
+        )
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.url, reverse('dashboard'))
+        self.client.logout()
+
+        # Case-insensitive email login
+        email_res = self.client.post(
+            reverse('login'),
+            {'username': 'Alice@Example.com ', 'password': 'StrongPassword123!'},
+        )
+        self.assertEqual(email_res.status_code, 302)
+        self.assertEqual(email_res.url, reverse('dashboard'))
+        self.client.logout()
+
+        # Case-insensitive duplicate username blocked on register
+        dup_res = self.client.post(
+            reverse('register'),
+            {
+                'username': 'Alice',
+                'first_name': 'Alice',
+                'last_name': 'Two',
+                'email': 'alice2@example.com',
+                'password1': 'ComplexPass987!',
+                'password2': 'ComplexPass987!',
+            },
+        )
+        self.assertEqual(dup_res.status_code, 200)
+        self.assertContains(dup_res, 'A user with that username already exists.')
+
+    def test_friends_discovery_shows_all_new_users_and_ypt_live_status(self):
+        created_users = []
+        for i in range(12):
+            u = User.objects.create_user(
+                username=f'student_{i}',
+                first_name=f'Student{i}',
+                email=f'student_{i}@example.com',
+                password='StrongPassword123!',
+            )
+            created_users.append(u)
+
+        self.client.force_login(self.user_a)
+        resp = self.client.get(reverse('friends'))
+        self.assertEqual(resp.status_code, 200)
+        # All 12 new users + user_b should be visible (no 10-user cutoff)
+        for u in created_users:
+            self.assertContains(resp, f'@{u.username}')
+
+        # Make Bob a friend and put Bob on Break, then Studying
+        Friendship.objects.create(from_user=self.user_a, to_user=self.user_b, status='accepted')
+        self.client.force_login(self.user_b)
+        break_resp = self.client.post(
+            reverse('api_timer_status'),
+            data=json.dumps({'is_studying': False, 'is_active': True, 'mode': 'short_break'}),
+            content_type='application/json',
+        )
+        self.assertEqual(break_resp.status_code, 200)
+        self.assertEqual(break_resp.json()['live_status'], 'break')
+
+        self.client.force_login(self.user_a)
+        live_res = self.client.get(reverse('api_friends_live'))
+        self.assertEqual(live_res.status_code, 200)
+        live_data = live_res.json()
+        self.assertEqual(live_data['friends'][0]['live_status'], 'break')
+        self.assertEqual(live_data['discover_count'], 12)
+
+        # AJAX nudge returns JSON
+        nudge_res = self.client.post(
+            reverse('send_nudge', args=[self.user_b.id]),
+            {'message': 'Come back to studying!'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(nudge_res.status_code, 200)
+        self.assertTrue(nudge_res.json()['ok'])
+
+    def test_individual_timers_in_study_room(self):
+        self.client.force_login(self.user_a)
+        create_res = self.client.post(
+            reverse('rooms'),
+            {
+                'action': 'create',
+                'name': 'YPT Quiet Group',
+                'subject': 'Physics',
+                'timer_style': 'individual',
+                'focus_duration': 25,
+                'short_break_duration': 5,
+                'long_break_duration': 15,
+            },
+        )
+        self.assertEqual(create_res.status_code, 302)
+        room = StudyRoom.objects.get(host=self.user_a, name='YPT Quiet Group')
+        self.assertEqual(room.timer_style, 'individual')
+
+        # Bob joins and starts his own stopwatch timer while Alice runs her own focus timer
+        self.client.force_login(self.user_b)
+        self.client.get(reverse('room_detail', args=[room.code]))
+        sw_res = self.client.post(
+            reverse('api_room_member_timer', args=[room.code]),
+            data=json.dumps({'action': 'switch_mode', 'mode': 'stopwatch'}),
+            content_type='application/json',
+        )
+        self.assertEqual(sw_res.status_code, 200)
+        self.assertEqual(sw_res.json()['my_timer']['timer_mode'], 'stopwatch')
+
+        start_bob = self.client.post(
+            reverse('api_room_member_timer', args=[room.code]),
+            data=json.dumps({'action': 'start'}),
+            content_type='application/json',
+        )
+        self.assertEqual(start_bob.status_code, 200)
+        self.assertEqual(start_bob.json()['my_timer']['timer_status'], 'running')
+
+        # Alice is still idle on her own timer while seeing Bob studying in members
+        self.client.force_login(self.user_a)
+        state_a = self.client.get(reverse('api_room_state', args=[room.code])).json()
+        self.assertEqual(state_a['my_timer']['timer_status'], 'idle')
+        bob_entry = [m for m in state_a['members'] if m['username'] == 'bob'][0]
+        self.assertEqual(bob_entry['live_status'], 'studying')
+        self.assertEqual(bob_entry['member_timer_mode'], 'stopwatch')
+
+        # Simulate 5 minutes elapsed on Bob's stopwatch and complete/log it
+        self.client.force_login(self.user_b)
+        bob_member = StudyRoomMember.objects.get(room=room, user=self.user_b)
+        bob_member.timer_started_at = timezone.now() - timedelta(minutes=5)
+        bob_member.save(update_fields=['timer_started_at'])
+
+        comp_res = self.client.post(
+            reverse('api_room_member_timer', args=[room.code]),
+            data=json.dumps({'action': 'complete'}),
+            content_type='application/json',
+        )
+        self.assertEqual(comp_res.status_code, 200)
+        self.assertTrue(comp_res.json()['logged'])
+        self.assertEqual(StudySession.objects.filter(user=self.user_b, duration_minutes=5).count(), 1)

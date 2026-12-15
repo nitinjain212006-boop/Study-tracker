@@ -3,6 +3,7 @@ import secrets
 import string
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.contrib.auth.signals import user_logged_in
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.signals import post_save
@@ -39,7 +40,13 @@ class UserProfile(models.Model):
     auto_start_focus = models.BooleanField(default=False)
 
     # Live study status
+    LIVE_STATUS_CHOICES = [
+        ('offline', 'Offline'),
+        ('studying', 'Studying'),
+        ('break', 'On Break'),
+    ]
     is_studying = models.BooleanField(default=False)
+    live_status = models.CharField(max_length=12, choices=LIVE_STATUS_CHOICES, default='offline')
     study_started_at = models.DateTimeField(null=True, blank=True)
     current_subject = models.CharField(max_length=120, blank=True)
     last_active_at = models.DateTimeField(auto_now=True)
@@ -66,6 +73,21 @@ class UserProfile(models.Model):
             return 0
         delta = timezone.now() - self.study_started_at
         return max(1, int(delta.total_seconds() // 60))
+
+    def is_recently_active(self, now=None):
+        if not self.last_active_at:
+            return False
+        now = now or timezone.now()
+        return (now - self.last_active_at).total_seconds() <= 120
+
+    def effective_live_status(self, now=None):
+        if self.is_studying or self.live_status == 'studying':
+            return 'studying'
+        if self.live_status == 'break':
+            return 'break'
+        if self.is_recently_active(now=now):
+            return 'idle'
+        return 'offline'
 
     def record_study_day(self, study_date=None):
         """Update current and longest study streak when a focus session completes."""
@@ -253,8 +275,12 @@ def generate_room_code():
 
 
 class StudyRoom(models.Model):
-    """Shared Pomodoro study room with server-synced countdown timer."""
+    """Shared Pomodoro study room with optional host-synced or independent member timers."""
 
+    TIMER_STYLE_CHOICES = [
+        ('individual', 'Individual Timers (YPT)'),
+        ('synced', 'Host-Synced Timer'),
+    ]
     MODE_CHOICES = [
         ('focus', 'Focus'),
         ('short_break', 'Short Break'),
@@ -271,6 +297,7 @@ class StudyRoom(models.Model):
     subject = models.CharField(max_length=120, blank=True)
     host = models.ForeignKey(User, on_delete=models.CASCADE, related_name='hosted_rooms')
     is_active = models.BooleanField(default=True)
+    timer_style = models.CharField(max_length=15, choices=TIMER_STYLE_CHOICES, default='synced')
 
     timer_mode = models.CharField(max_length=15, choices=MODE_CHOICES, default='focus')
     focus_duration = models.PositiveIntegerField(
@@ -345,7 +372,19 @@ class StudyRoom(models.Model):
 
 
 class StudyRoomMember(models.Model):
-    """Active participant inside a shared StudyRoom."""
+    """Active participant inside a shared StudyRoom with an optional independent YPT timer."""
+
+    MODE_CHOICES = [
+        ('focus', 'Focus'),
+        ('short_break', 'Short Break'),
+        ('long_break', 'Long Break'),
+        ('stopwatch', 'Stopwatch'),
+    ]
+    STATUS_CHOICES = [
+        ('idle', 'Idle'),
+        ('running', 'Running'),
+        ('paused', 'Paused'),
+    ]
 
     room = models.ForeignKey(StudyRoom, on_delete=models.CASCADE, related_name='members')
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='room_memberships')
@@ -354,6 +393,25 @@ class StudyRoomMember(models.Model):
     last_logged_round = models.PositiveIntegerField(default=0)
     joined_at = models.DateTimeField(auto_now_add=True)
 
+    # Independent member timer state (YPT mode)
+    timer_mode = models.CharField(max_length=15, choices=MODE_CHOICES, default='focus')
+    timer_status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='idle')
+    timer_started_at = models.DateTimeField(null=True, blank=True)
+    remaining_seconds_at_pause = models.PositiveIntegerField(default=25 * 60)
+    elapsed_seconds_at_pause = models.PositiveIntegerField(default=0)
+    focus_duration = models.PositiveIntegerField(
+        default=25,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
+    )
+    short_break_duration = models.PositiveIntegerField(
+        default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(45)],
+    )
+    long_break_duration = models.PositiveIntegerField(
+        default=15,
+        validators=[MinValueValidator(1), MaxValueValidator(60)],
+    )
+
     class Meta:
         unique_together = ('room', 'user')
         ordering = ['joined_at']
@@ -361,6 +419,68 @@ class StudyRoomMember(models.Model):
     def is_online(self, now=None):
         now = now or timezone.now()
         return (now - self.last_seen_at).total_seconds() <= 35
+
+    def duration_minutes_for_mode(self, mode=None):
+        m = mode or self.timer_mode
+        if m == 'short_break':
+            return self.short_break_duration
+        if m == 'long_break':
+            return self.long_break_duration
+        if m == 'stopwatch':
+            return 0
+        return self.focus_duration
+
+    def duration_seconds_for_mode(self, mode=None):
+        return self.duration_minutes_for_mode(mode) * 60
+
+    def get_timer_seconds(self, now=None):
+        """Return remaining seconds for countdown modes, or elapsed seconds for stopwatch mode."""
+        now = now or timezone.now()
+        if self.timer_mode == 'stopwatch':
+            if self.timer_status == 'running' and self.timer_started_at:
+                elapsed = max(0, int((now - self.timer_started_at).total_seconds()))
+                return self.elapsed_seconds_at_pause + elapsed
+            return self.elapsed_seconds_at_pause
+
+        if self.timer_status == 'running' and self.timer_started_at:
+            elapsed = max(0, int((now - self.timer_started_at).total_seconds()))
+            return max(0, self.remaining_seconds_at_pause - elapsed)
+        if self.timer_status == 'paused':
+            return self.remaining_seconds_at_pause
+        return self.duration_seconds_for_mode()
+
+    def sync_timer_if_finished(self, now=None):
+        """Auto-log and reset when an independent countdown timer reaches 0."""
+        if self.timer_mode == 'stopwatch' or self.timer_status != 'running' or not self.timer_started_at:
+            return False
+        now = now or timezone.now()
+        if self.get_timer_seconds(now=now) > 0:
+            return False
+
+        completed_mode = self.timer_mode
+        duration_mins = max(1, self.duration_minutes_for_mode(completed_mode))
+        if completed_mode == 'focus':
+            subject = (self.current_task or self.room.subject or self.room.name)[:120]
+            StudySession.objects.create(
+                user=self.user,
+                session_type='focus',
+                duration_minutes=duration_mins,
+                status='completed',
+                subject=subject,
+            )
+            self.user.profile.record_study_day()
+
+        self.timer_status = 'idle'
+        self.timer_started_at = None
+        self.remaining_seconds_at_pause = self.duration_seconds_for_mode(completed_mode)
+        self.save(update_fields=['timer_status', 'timer_started_at', 'remaining_seconds_at_pause'])
+
+        prof = self.user.profile
+        prof.is_studying = False
+        prof.live_status = 'offline'
+        prof.study_started_at = None
+        prof.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
+        return True
 
     def __str__(self):
         return f'{self.user.username} in {self.room.code}'
@@ -430,3 +550,10 @@ def create_user_defaults(sender, instance, created, **kwargs):
             period_type='monthly',
             defaults={'title': 'Monthly Focus Target', 'target_hours': 80.0},
         )
+
+
+@receiver(user_logged_in)
+def touch_profile_on_login(sender, user, request, **kwargs):
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    profile.last_active_at = timezone.now()
+    profile.save(update_fields=['last_active_at'])

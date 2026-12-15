@@ -1,11 +1,11 @@
 {% extends "app_base.html" %}
-{% block title %}Friends & Live Status — Study Tracker{% endblock %}
+{% block title %}Friends &amp; Live YPT Board — Study Tracker{% endblock %}
 {% block content %}
 <div class="space-y-6">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">Accountability Network</p>
-      <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Friends &amp; Live Study Status</h1>
+      <p class="font-mono-num text-xs uppercase tracking-widest text-st-grey">YPT Accountability Network</p>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Friends &amp; Live Study Board</h1>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <button type="button" id="btn-copy-invite" data-invite-url="{{ invite_url }}" class="px-3.5 py-2 rounded-xl bg-white border border-st-border text-xs font-mono-num font-semibold hover:border-st-black transition">
@@ -18,16 +18,16 @@
     </div>
   </div>
 
-  <!-- Live Refresh Prompt when request count changes -->
+  <!-- Live Refresh Prompt when requests or new signups change -->
   <div id="friends-refresh-banner" class="hidden p-3.5 rounded-xl bg-white border border-st-black flex items-center justify-between gap-3">
-    <p class="text-xs font-medium">Friend requests updated! Refresh to view new requests.</p>
-    <a href="{% url 'friends' %}" class="px-3 py-1.5 rounded-lg bg-st-black text-white text-xs font-semibold hover:bg-st-red transition">Refresh</a>
+    <p class="text-xs font-medium">New activity in your network (requests or new students joined)! Refresh to update.</p>
+    <a href="{% url 'friends' %}{% if query %}?q={{ query|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg bg-st-black text-white text-xs font-semibold hover:bg-st-red transition shrink-0">Refresh</a>
   </div>
 
   <!-- Incoming Friend Requests -->
   {% if incoming_requests %}
   <div class="st-card p-5 border-st-black">
-    <h2 class="font-display font-bold text-base mb-3">Pending Friend Requests</h2>
+    <h2 class="font-display font-bold text-base mb-3">Pending Friend Requests ({{ incoming_requests|length }})</h2>
     <div class="grid sm:grid-cols-2 gap-3">
       {% for req in incoming_requests %}
       <div class="p-3.5 rounded-xl bg-st-bg border border-st-border flex items-center justify-between gap-3">
@@ -61,7 +61,7 @@
   <!-- Outgoing / Sent Friend Requests -->
   {% if outgoing_requests %}
   <div class="st-card p-5">
-    <h2 class="font-display font-bold text-base mb-3">Sent Friend Requests</h2>
+    <h2 class="font-display font-bold text-base mb-3">Sent Friend Requests ({{ outgoing_requests|length }})</h2>
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
       {% for req in outgoing_requests %}
       <div class="p-3.5 rounded-xl bg-st-bg border border-st-border flex items-center justify-between gap-3">
@@ -84,32 +84,49 @@
   </div>
   {% endif %}
 
-  <!-- Friends List with Live Status & Nudge -->
+  <!-- Live YPT Friends Board & Discover Students -->
   <div class="grid lg:grid-cols-12 gap-6 items-start">
     <div class="lg:col-span-8 space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="font-display font-bold text-lg">Your Friends ({{ friends|length }})</h2>
-        <div class="flex items-center gap-4 text-xs font-mono-num text-st-grey">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <h2 class="font-display font-bold text-lg">Your Friends ({{ friends|length }})</h2>
+          <span id="friends-studying-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-semibold {% if studying_count %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-st-bg text-st-grey border border-st-border{% endif %}">
+            {{ studying_count }} studying live
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs font-mono-num text-st-grey">
           <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Studying</span>
+          <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Break</span>
+          <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span> Online</span>
           <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-zinc-400"></span> Offline</span>
         </div>
       </div>
 
       {% if friends %}
-      <div class="grid sm:grid-cols-2 gap-4">
+      <div id="friends-cards-grid" class="grid sm:grid-cols-2 gap-4">
         {% for f in friends %}
-        <div class="st-card p-5 flex flex-col justify-between gap-4" data-friend-card="{{ f.user.id }}">
+        <div
+          class="st-card p-5 flex flex-col justify-between gap-4 transition {% if f.live_status == 'studying' %}border-emerald-500/70 bg-emerald-50/15{% elif f.live_status == 'break' %}border-amber-400/70{% endif %}"
+          data-friend-card="{{ f.user.id }}"
+          data-live-status="{{ f.live_status }}"
+          data-session-secs="{{ f.current_study_seconds }}"
+          data-today-base-secs="{{ f.today_base_seconds }}"
+          data-daily-goal-mins="{{ f.daily_goal_minutes }}"
+        >
           <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
               <div class="relative shrink-0">
                 <span class="w-11 h-11 rounded-full bg-st-black text-white font-mono-num text-xs font-semibold flex items-center justify-center">
                   {{ f.profile.initials }}
                 </span>
-                <span data-friend-dot class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white {% if f.profile.is_studying %}bg-emerald-500{% else %}bg-zinc-400{% endif %}"></span>
+                <span data-friend-dot class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white {% if f.live_status == 'studying' %}bg-emerald-500 animate-pulse{% elif f.live_status == 'break' %}bg-amber-400{% elif f.live_status == 'idle' %}bg-sky-500{% else %}bg-zinc-400{% endif %}"></span>
               </div>
               <div class="min-w-0">
-                <p class="font-semibold text-sm truncate">{{ f.user.get_full_name|default:f.user.username }}</p>
-                <p class="text-xs font-mono-num text-st-grey truncate">@{{ f.user.username }}</p>
+                <div class="flex items-center gap-1.5">
+                  <span data-friend-rank class="font-mono-num text-[10px] font-bold px-1.5 py-0.5 rounded bg-st-bg border border-st-border text-st-grey">#{{ f.rank }}</span>
+                  <p class="font-semibold text-sm truncate">{{ f.user.get_full_name|default:f.user.username }}</p>
+                </div>
+                <p class="text-xs font-mono-num text-st-grey truncate">@{{ f.user.username }} &middot; {{ f.profile.current_streak }}d streak</p>
               </div>
             </div>
             <form method="post" action="{% url 'friend_remove' f.user.id %}" onsubmit="return confirm('Remove @{{ f.user.username }} from friends?');">
@@ -118,74 +135,95 @@
             </form>
           </div>
 
-          <div class="p-3 rounded-xl bg-st-bg/60 border border-st-border text-xs space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="font-mono-num uppercase text-st-grey">Status</span>
-              <span data-friend-status class="font-mono-num {% if f.profile.is_studying %}font-semibold text-emerald-700{% else %}text-st-grey{% endif %}">
-                {% if f.profile.is_studying %}Studying ({{ f.profile.current_study_minutes }}m){% else %}Offline{% endif %}
+          <!-- YPT Live Clock & Progress Box -->
+          <div class="p-3.5 rounded-xl bg-st-bg/60 border border-st-border text-xs space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono-num uppercase text-st-grey">Live Status</span>
+              <span data-friend-status class="font-mono-num font-semibold {% if f.live_status == 'studying' %}text-emerald-700{% elif f.live_status == 'break' %}text-amber-700{% elif f.live_status == 'idle' %}text-sky-700{% else %}text-st-grey{% endif %}">
+                {% if f.live_status == 'studying' %}Studying{% elif f.live_status == 'break' %}On Break{% elif f.live_status == 'idle' %}Online{% else %}Offline{% endif %}
               </span>
             </div>
-            <div data-friend-subject-row class="flex items-center justify-between {% if not f.profile.is_studying or not f.profile.current_subject %}hidden{% endif %}">
-              <span class="font-mono-num uppercase text-st-grey">Subject</span>
-              <span data-friend-subject class="font-medium truncate max-w-[150px]">{{ f.profile.current_subject }}</span>
+
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono-num uppercase text-st-grey">Session Clock</span>
+              <span data-friend-clock class="font-mono-num text-base font-bold tracking-tight {% if f.live_status == 'studying' %}text-st-black{% else %}text-st-grey{% endif %}">
+                {% if f.live_status == 'studying' %}00:00:00{% else %}--:--:--{% endif %}
+              </span>
             </div>
+
+            <div data-friend-subject-row class="flex items-center justify-between gap-2 {% if f.live_status != 'studying' or not f.profile.current_subject %}hidden{% endif %}">
+              <span class="font-mono-num uppercase text-st-grey">Subject</span>
+              <span data-friend-subject class="font-medium truncate max-w-[160px] px-2 py-0.5 rounded-md bg-white border border-st-border">{{ f.profile.current_subject }}</span>
+            </div>
+
             <div>
               <div class="flex items-center justify-between mb-1">
-                <span class="font-mono-num uppercase text-st-grey">Daily Progress</span>
-                <span data-friend-progress-text class="font-mono-num">{{ f.today_minutes }} / {{ f.daily_goal_minutes }}m</span>
+                <span class="font-mono-num uppercase text-st-grey">Today Total</span>
+                <span data-friend-progress-text class="font-mono-num font-medium">{{ f.today_minutes }} / {{ f.daily_goal_minutes }}m</span>
               </div>
               <div class="st-progress-track h-1.5">
                 <div data-friend-progress-bar class="st-progress-fill h-full" style="width: {{ f.daily_pct }}%;"></div>
               </div>
             </div>
             {% if f.last_session %}
-            <p class="text-[11px] text-st-grey pt-1">
+            <p class="text-[11px] text-st-grey pt-0.5">
               Last: {{ f.last_session.get_session_type_display }} ({{ f.last_session.duration_minutes }}m) &middot; {{ f.last_session.completed_at|timesince }} ago
             </p>
             {% endif %}
           </div>
 
-          <!-- Nudge Form -->
-          <form method="post" action="{% url 'send_nudge' f.user.id %}" class="flex gap-2">
+          <!-- Quick Cheer / Nudge Controls -->
+          <form method="post" action="{% url 'send_nudge' f.user.id %}" class="space-y-2" data-nudge-form>
             {% csrf_token %}
-            <select name="message" class="st-input text-xs py-2">
-              {% for nudge in preset_nudges %}
-              <option value="{{ nudge }}">{{ nudge }}</option>
-              {% endfor %}
-            </select>
-            <button type="submit" class="px-3.5 py-2 rounded-xl bg-st-red text-white text-xs font-semibold hover:opacity-90 transition shrink-0">
-              Nudge
-            </button>
+            <div class="flex gap-2">
+              <select name="message" class="st-input text-xs py-2">
+                {% for nudge in preset_nudges %}
+                <option value="{{ nudge }}">{{ nudge }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" data-nudge-btn class="px-3.5 py-2 rounded-xl bg-st-red text-white text-xs font-semibold hover:opacity-90 transition shrink-0">
+                {% if f.live_status == 'studying' %}Cheer 🔥{% else %}Nudge 👋{% endif %}
+              </button>
+            </div>
           </form>
         </div>
         {% endfor %}
       </div>
       {% else %}
       <div class="st-card p-8 text-center text-st-grey">
-        You haven't added any study friends yet. Send a request to a student on the right!
+        You haven't added any study friends yet. Send a friend request in <strong>Find Study Partners</strong> on the right!
       </div>
       {% endif %}
     </div>
 
-    <!-- Discover Students -->
+    <!-- Discover All Registered Students -->
     <div class="lg:col-span-4 st-card p-5 space-y-4">
-      <h2 class="font-display font-bold text-base">Find Study Partners</h2>
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="font-display font-bold text-base">Find Study Partners</h2>
+          <p class="text-[11px] text-st-grey">All registered students ({{ suggestions|length }})</p>
+        </div>
+      </div>
+
       {% if suggestions %}
-      <div class="space-y-3">
+      <div class="space-y-2.5 max-h-[34rem] overflow-y-auto pr-1">
         {% for s in suggestions %}
-        <div class="flex items-center justify-between gap-2 p-3 rounded-xl border border-st-border">
+        <div class="flex items-center justify-between gap-2 p-3 rounded-xl border border-st-border hover:border-st-black/40 transition">
           <div class="flex items-center gap-2.5 min-w-0">
-            <span class="w-8 h-8 rounded-full bg-st-black text-white font-mono-num text-[11px] font-semibold flex items-center justify-center shrink-0">
-              {{ s.profile.initials }}
-            </span>
+            <div class="relative shrink-0">
+              <span class="w-8 h-8 rounded-full bg-st-black text-white font-mono-num text-[11px] font-semibold flex items-center justify-center">
+                {{ s.profile.initials }}
+              </span>
+              <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-white {% if s.profile.is_studying %}bg-emerald-500{% elif s.profile.live_status == 'break' %}bg-amber-400{% elif s.profile.is_recently_active %}bg-sky-500{% else %}bg-zinc-400{% endif %}"></span>
+            </div>
             <div class="min-w-0">
               <p class="text-sm font-medium truncate">{{ s.get_full_name|default:s.username }}</p>
-              <p class="text-[11px] text-st-grey truncate">{{ s.profile.major_or_goal|default:"Student" }}</p>
+              <p class="text-[11px] text-st-grey truncate font-mono-num">@{{ s.username }}{% if s.profile.major_or_goal %} &middot; {{ s.profile.major_or_goal }}{% endif %}</p>
             </div>
           </div>
           <form method="post" action="{% url 'friend_request' s.id %}">
             {% csrf_token %}
-            <button type="submit" class="px-3 py-1.5 rounded-lg bg-st-bg border border-st-border text-xs font-semibold hover:border-st-black transition shrink-0">
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-st-bg border border-st-border text-xs font-semibold hover:border-st-black hover:bg-st-black hover:text-white transition shrink-0">
               + Add
             </button>
           </form>
@@ -193,7 +231,13 @@
         {% endfor %}
       </div>
       {% else %}
-      <p class="text-xs text-st-grey">No matching students found.</p>
+      <p class="text-xs text-st-grey">
+        {% if query %}
+        No students matched "{{ query }}". <a href="{% url 'friends' %}" class="text-st-red hover:underline">Clear search</a>
+        {% else %}
+        You're already connected with (or have pending requests for) all registered students!
+        {% endif %}
+      </p>
       {% endif %}
     </div>
   </div>
@@ -216,11 +260,95 @@
       });
     }
 
+    function formatHMS(totalSecs) {
+      const s = Math.max(0, Math.floor(totalSecs));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    }
+
+    function tickFriendClocks(advanceOneSecond = false) {
+      document.querySelectorAll('[data-friend-card]').forEach((card) => {
+        const status = card.dataset.liveStatus;
+        const clockEl = card.querySelector('[data-friend-clock]');
+        const progText = card.querySelector('[data-friend-progress-text]');
+        const progBar = card.querySelector('[data-friend-progress-bar]');
+        const baseSecs = Number(card.dataset.todayBaseSecs || '0');
+        const goalMins = Math.max(1, Number(card.dataset.dailyGoalMins || '120'));
+
+        let sessionSecs = Number(card.dataset.sessionSecs || '0');
+        if (advanceOneSecond && (status === 'studying' || status === 'break')) {
+          sessionSecs += 1;
+          card.dataset.sessionSecs = String(sessionSecs);
+        }
+
+        if (clockEl) {
+          if (status === 'studying' || status === 'break') {
+            clockEl.textContent = formatHMS(sessionSecs);
+            clockEl.classList.toggle('text-st-black', status === 'studying');
+            clockEl.classList.toggle('text-amber-700', status === 'break');
+            clockEl.classList.remove('text-st-grey');
+          } else {
+            clockEl.textContent = '--:--:--';
+            clockEl.classList.remove('text-st-black', 'text-amber-700');
+            clockEl.classList.add('text-st-grey');
+          }
+        }
+
+        if (status === 'studying' && progText && progBar) {
+          const liveTotalSecs = baseSecs + sessionSecs;
+          const liveMins = Math.floor(liveTotalSecs / 60);
+          progText.textContent = `${liveMins} / ${goalMins}m (${formatHMS(liveTotalSecs)})`;
+          const pct = Math.min(100, Math.floor((liveMins / goalMins) * 100));
+          progBar.style.width = `${pct}%`;
+        }
+      });
+    }
+
+    // AJAX Nudge/Cheer submission for smooth feedback
+    document.querySelectorAll('[data-nudge-form]').forEach((form) => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = form.querySelector('[data-nudge-btn]');
+        const origText = btn ? btn.textContent : '';
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Sending...';
+        }
+        try {
+          const res = await fetch(form.action, {
+            method: 'POST',
+            headers: {
+              'Accept': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: new FormData(form),
+          });
+          const data = await res.json();
+          if (btn) {
+            btn.textContent = data.ok ? 'Sent ✓' : 'Error';
+            setTimeout(() => {
+              btn.disabled = false;
+              btn.textContent = origText;
+            }, 1800);
+          }
+        } catch (err) {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText;
+          }
+        }
+      });
+    });
+
     const FRIENDS_LIVE_URL = "{% url 'api_friends_live' %}";
     const initialIncoming = {{ incoming_requests|length }};
     const initialOutgoing = {{ outgoing_requests|length }};
     const initialFriendsCount = {{ friends|length }};
+    const initialDiscoverCount = {{ discover_total_count }};
     const refreshBanner = document.getElementById('friends-refresh-banner');
+    const studyingPill = document.getElementById('friends-studying-pill');
 
     async function pollFriends() {
       if (document.hidden) return;
@@ -233,48 +361,96 @@
         if (
           data.incoming_count !== initialIncoming ||
           data.outgoing_count !== initialOutgoing ||
-          data.friends.length !== initialFriendsCount
+          data.friends.length !== initialFriendsCount ||
+          data.discover_count !== initialDiscoverCount
         ) {
           if (refreshBanner) refreshBanner.classList.remove('hidden');
         }
 
+        let studyingNow = 0;
         data.friends.forEach((f) => {
+          if (f.live_status === 'studying') studyingNow += 1;
           const card = document.querySelector(`[data-friend-card="${f.user_id}"]`);
           if (!card) return;
+
+          card.dataset.liveStatus = f.live_status;
+          card.dataset.sessionSecs = String(f.current_study_seconds || 0);
+          card.dataset.todayBaseSecs = String(f.today_base_seconds || 0);
+          card.dataset.dailyGoalMins = String(f.daily_goal_minutes || 120);
+
+          card.classList.toggle('border-emerald-500/70', f.live_status === 'studying');
+          card.classList.toggle('bg-emerald-50/15', f.live_status === 'studying');
+          card.classList.toggle('border-amber-400/70', f.live_status === 'break');
+
+          const rankEl = card.querySelector('[data-friend-rank]');
+          if (rankEl && f.rank) rankEl.textContent = `#${f.rank}`;
+
           const dot = card.querySelector('[data-friend-dot]');
+          if (dot) {
+            dot.classList.remove('bg-emerald-500', 'animate-pulse', 'bg-amber-400', 'bg-sky-500', 'bg-zinc-400');
+            if (f.live_status === 'studying') dot.classList.add('bg-emerald-500', 'animate-pulse');
+            else if (f.live_status === 'break') dot.classList.add('bg-amber-400');
+            else if (f.live_status === 'idle') dot.classList.add('bg-sky-500');
+            else dot.classList.add('bg-zinc-400');
+          }
+
           const statusEl = card.querySelector('[data-friend-status]');
+          if (statusEl) {
+            statusEl.classList.remove('text-emerald-700', 'text-amber-700', 'text-sky-700', 'text-st-grey');
+            if (f.live_status === 'studying') {
+              statusEl.textContent = 'Studying';
+              statusEl.classList.add('text-emerald-700');
+            } else if (f.live_status === 'break') {
+              statusEl.textContent = 'On Break';
+              statusEl.classList.add('text-amber-700');
+            } else if (f.live_status === 'idle') {
+              statusEl.textContent = 'Online';
+              statusEl.classList.add('text-sky-700');
+            } else {
+              statusEl.textContent = 'Offline';
+              statusEl.classList.add('text-st-grey');
+            }
+          }
+
           const subjRow = card.querySelector('[data-friend-subject-row]');
           const subjEl = card.querySelector('[data-friend-subject]');
-          const progText = card.querySelector('[data-friend-progress-text]');
-          const progBar = card.querySelector('[data-friend-progress-bar]');
-
-          if (dot) {
-            dot.classList.toggle('bg-emerald-500', f.is_studying);
-            dot.classList.toggle('bg-zinc-400', !f.is_studying);
-          }
-          if (statusEl) {
-            statusEl.textContent = f.is_studying ? `Studying (${f.current_study_minutes}m)` : 'Offline';
-            statusEl.classList.toggle('font-semibold', f.is_studying);
-            statusEl.classList.toggle('text-emerald-700', f.is_studying);
-            statusEl.classList.toggle('text-st-grey', !f.is_studying);
-          }
           if (subjRow && subjEl) {
-            if (f.is_studying && f.current_subject) {
+            if (f.live_status === 'studying' && f.current_subject) {
               subjEl.textContent = f.current_subject;
               subjRow.classList.remove('hidden');
             } else {
               subjRow.classList.add('hidden');
             }
           }
-          if (progText) progText.textContent = `${f.today_minutes} / ${f.daily_goal_minutes}m`;
-          if (progBar) progBar.style.width = `${f.daily_pct}%`;
+
+          const progText = card.querySelector('[data-friend-progress-text]');
+          const progBar = card.querySelector('[data-friend-progress-bar]');
+          if (f.live_status !== 'studying') {
+            if (progText) progText.textContent = `${f.today_minutes} / ${f.daily_goal_minutes}m`;
+            if (progBar) progBar.style.width = `${f.daily_pct}%`;
+          }
+
+          const nudgeBtn = card.querySelector('[data-nudge-btn]');
+          if (nudgeBtn && !nudgeBtn.disabled) {
+            nudgeBtn.textContent = f.live_status === 'studying' ? 'Cheer 🔥' : 'Nudge 👋';
+          }
         });
+
+        if (studyingPill) {
+          studyingPill.textContent = `${studyingNow} studying live`;
+          studyingPill.className = studyingNow > 0
+            ? 'px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200'
+            : 'px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-semibold bg-st-bg text-st-grey border border-st-border';
+        }
+        tickFriendClocks(false);
       } catch (err) {
         // Ignore transient errors
       }
     }
 
-    setInterval(pollFriends, 4500);
+    tickFriendClocks(false);
+    setInterval(() => tickFriendClocks(true), 1000);
+    setInterval(pollFriends, 4000);
   })();
 </script>
 {% endblock %}

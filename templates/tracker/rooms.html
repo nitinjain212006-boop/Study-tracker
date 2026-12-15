@@ -67,9 +67,9 @@
               <span class="font-mono-num text-[11px] px-2 py-0.5 rounded-md bg-st-bg border border-st-border shrink-0">{{ r.code }}</span>
             </div>
             <div class="flex items-center justify-between text-xs font-mono-num text-st-grey pt-2 border-t border-st-border">
-              <span>Host: @{{ r.host.username }}</span>
+              <span>{% if r.timer_style == 'individual' %}YPT Individual{% else %}Host Synced{% endif %}</span>
               <span class="{% if r.timer_status == 'running' %}text-emerald-700 font-semibold{% endif %}">
-                {{ r.get_timer_status_display }} &middot; {{ r.members.count }} member{{ r.members.count|pluralize }}
+                {{ r.members.count }} member{{ r.members.count|pluralize }}
               </span>
             </div>
           </a>
@@ -126,6 +126,25 @@
         <div>
           <label for="id_subject" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Subject / Goal (Optional)</label>
           <input type="text" name="subject" id="id_subject" maxlength="120" placeholder="e.g. Algorithms, Organic Chem" class="st-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Room Timer Mode</label>
+          <div class="grid grid-cols-1 gap-2">
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-st-border bg-st-bg/40 cursor-pointer hover:border-st-black transition">
+              <input type="radio" name="timer_style" value="individual" checked class="mt-0.5 accent-st-red" />
+              <span class="text-xs leading-snug">
+                <strong class="block text-st-black">Individual Timers (YPT Style)</strong>
+                <span class="text-st-grey">Everyone runs their own respective timer while studying together in the room.</span>
+              </span>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-st-border bg-white cursor-pointer hover:border-st-black transition">
+              <input type="radio" name="timer_style" value="synced" class="mt-0.5 accent-st-red" />
+              <span class="text-xs leading-snug">
+                <strong class="block text-st-black">Host-Synced Timer</strong>
+                <span class="text-st-grey">Everyone follows one shared Pomodoro countdown controlled by the host.</span>
+              </span>
+            </label>
+          </div>
         </div>
         <div class="grid grid-cols-3 gap-2.5">
           <div>

@@ -99,16 +99,20 @@ def get_user_study_metrics(user):
 
 
 def get_friends_for_user(user):
-    """Return list of accepted friend User objects and their today's study minutes."""
+    """Return list of accepted friend data with YPT live status, running clock, and ranking."""
     friendships = Friendship.objects.filter(
         Q(from_user=user) | Q(to_user=user),
         status='accepted',
     ).select_related('from_user__profile', 'to_user__profile')
 
     friends = []
-    today_start, _, _ = get_period_bounds()
+    now = timezone.now()
+    today_start, _, _ = get_period_bounds(timezone.localtime(now))
+    status_priority = {'studying': 0, 'break': 1, 'idle': 2, 'offline': 3}
+
     for f in friendships:
         friend_user = f.to_user if f.from_user_id == user.id else f.from_user
+        profile = friend_user.profile
         today_mins = (
             StudySession.objects.filter(
                 user=friend_user,
@@ -118,19 +122,43 @@ def get_friends_for_user(user):
             ).aggregate(total=Sum('duration_minutes'))['total']
             or 0
         )
-        daily_goal = friend_user.profile.daily_goal_minutes or 120
+        live_status = profile.effective_live_status(now=now)
+        current_study_seconds = 0
+        if live_status == 'studying' and profile.study_started_at:
+            current_study_seconds = max(0, int((now - profile.study_started_at).total_seconds()))
+
+        daily_goal = profile.daily_goal_minutes or 120
+        today_base_seconds = today_mins * 60
+        today_total_seconds = today_base_seconds + current_study_seconds
         last_session = StudySession.objects.filter(user=friend_user, status='completed').first()
         friends.append({
             'user': friend_user,
-            'profile': friend_user.profile,
+            'profile': profile,
+            'live_status': live_status,
+            'current_study_seconds': current_study_seconds,
+            'study_started_at_iso': (
+                profile.study_started_at.isoformat()
+                if profile.study_started_at and live_status in ('studying', 'break')
+                else ''
+            ),
             'today_minutes': today_mins,
+            'today_base_seconds': today_base_seconds,
+            'today_total_seconds': today_total_seconds,
             'daily_goal_minutes': daily_goal,
             'daily_pct': min(100, int((today_mins / daily_goal) * 100)),
             'last_session': last_session,
         })
 
-    # Sort active studying friends first
-    friends.sort(key=lambda item: (not item['profile'].is_studying, -item['today_minutes']))
+    # YPT-style sort: Studying first, then On Break, Idle, Offline; within group by total study time today
+    friends.sort(
+        key=lambda item: (
+            status_priority.get(item['live_status'], 3),
+            -item['today_total_seconds'],
+            item['user'].username.lower(),
+        )
+    )
+    for idx, item in enumerate(friends, start=1):
+        item['rank'] = idx
     return friends
 
 
@@ -145,7 +173,7 @@ def are_friends(user_a, user_b):
 
 
 def serialize_room_state(room, current_user, after_id=0):
-    """Build a JSON-serializable snapshot of a StudyRoom's synced timer, members, and feed."""
+    """Build a JSON-serializable snapshot of a StudyRoom's timers, members, and feed."""
     now = timezone.now()
     just_finished = room.sync_timer_if_finished(now=now)
     if just_finished:
@@ -160,14 +188,14 @@ def serialize_room_state(room, current_user, after_id=0):
             message_type='system',
             content=msg_text,
         )
-        # Clear studying flag for online members when a focus timer finishes
-        if room.timer_mode == 'focus':
-            for m in room.members.select_related('user__profile'):
-                prof = m.user.profile
-                if prof.is_studying:
-                    prof.is_studying = False
-                    prof.study_started_at = None
-                    prof.save(update_fields=['is_studying', 'study_started_at', 'last_active_at'])
+        # Clear studying/break flag for online members when a synced room timer finishes
+        for m in room.members.select_related('user__profile'):
+            prof = m.user.profile
+            if prof.is_studying or prof.live_status != 'offline':
+                prof.is_studying = False
+                prof.live_status = 'offline'
+                prof.study_started_at = None
+                prof.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
 
     remaining_seconds = room.get_remaining_seconds(now=now)
     total_seconds = room.duration_seconds_for_mode()
@@ -176,9 +204,24 @@ def serialize_room_state(room, current_user, after_id=0):
     today_start, _, _ = get_period_bounds(timezone.localtime(now))
     members_data = []
     current_member_logged_round = 0
+    my_timer_payload = None
     for m in members_qs:
+        m.sync_timer_if_finished(now=now)
         if m.user_id == current_user.id:
             current_member_logged_round = m.last_logged_round
+            my_timer_payload = {
+                'timer_mode': m.timer_mode,
+                'timer_status': m.timer_status,
+                'timer_seconds': m.get_timer_seconds(now=now),
+                'total_seconds': m.duration_seconds_for_mode(),
+                'focus_duration': m.focus_duration,
+                'short_break_duration': m.short_break_duration,
+                'long_break_duration': m.long_break_duration,
+                'timer_started_at_iso': m.timer_started_at.isoformat() if m.timer_started_at else '',
+                'elapsed_seconds_at_pause': m.elapsed_seconds_at_pause,
+                'current_task': m.current_task,
+            }
+
         today_mins = (
             StudySession.objects.filter(
                 user=m.user,
@@ -188,19 +231,48 @@ def serialize_room_state(room, current_user, after_id=0):
             ).aggregate(total=Sum('duration_minutes'))['total']
             or 0
         )
+        member_timer_secs = m.get_timer_seconds(now=now)
+        prof = m.user.profile
+        if m.timer_status == 'running':
+            m_live_status = 'break' if m.timer_mode in ('short_break', 'long_break') else 'studying'
+        elif room.timer_style == 'synced' and room.timer_status == 'running' and m.is_online(now=now):
+            m_live_status = 'focus' if room.timer_mode == 'focus' else 'break'
+            if m_live_status == 'focus':
+                m_live_status = 'studying'
+        else:
+            m_live_status = prof.effective_live_status(now=now)
+
         members_data.append({
             'user_id': m.user_id,
             'username': m.user.username,
             'display_name': m.user.get_full_name() or m.user.username,
-            'initials': m.user.profile.initials(),
+            'initials': prof.initials(),
             'is_host': m.user_id == room.host_id,
             'is_online': m.is_online(now=now),
+            'live_status': m_live_status,
             'current_task': m.current_task,
             'today_minutes': today_mins,
+            'member_timer_mode': m.timer_mode,
+            'member_timer_status': m.timer_status,
+            'member_timer_seconds': member_timer_secs,
+            'member_timer_started_at': (
+                m.timer_started_at.isoformat()
+                if m.timer_status == 'running' and m.timer_started_at
+                else ''
+            ),
+            'member_elapsed_at_pause': m.elapsed_seconds_at_pause,
         })
 
-    # Online members first, host first
-    members_data.sort(key=lambda item: (not item['is_online'], not item['is_host'], item['display_name'].lower()))
+    # Studying first, then break, then online, then host
+    priority = {'studying': 0, 'break': 1, 'idle': 2, 'offline': 3}
+    members_data.sort(
+        key=lambda item: (
+            priority.get(item['live_status'], 3),
+            not item['is_online'],
+            not item['is_host'],
+            item['display_name'].lower(),
+        )
+    )
 
     if after_id:
         msgs_qs = room.messages.select_related('sender').filter(id__gt=after_id)[:50]
@@ -227,6 +299,7 @@ def serialize_room_state(room, current_user, after_id=0):
             'name': room.name,
             'subject': room.subject,
             'is_active': room.is_active,
+            'timer_style': room.timer_style,
             'is_host': room.host_id == current_user.id,
             'host_username': room.host.username,
             'timer_mode': room.timer_mode,
@@ -239,10 +312,12 @@ def serialize_room_state(room, current_user, after_id=0):
             'round_number': room.round_number,
             'last_completed_round': room.last_completed_round,
             'needs_session_log': (
-                room.last_completed_round > 0
+                room.timer_style == 'synced'
+                and room.last_completed_round > 0
                 and current_member_logged_round < room.last_completed_round
             ),
         },
+        'my_timer': my_timer_payload,
         'members': members_data,
         'messages': messages_data,
     }

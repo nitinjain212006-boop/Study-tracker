@@ -8,6 +8,9 @@
     <div>
       <div class="flex flex-wrap items-center gap-2">
         <span class="font-mono-num text-[11px] uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-st-black text-white">Room {{ room.code }}</span>
+        <span class="font-mono-num text-[11px] px-2.5 py-0.5 rounded-full bg-white border border-st-border text-st-grey">
+          {% if room.timer_style == 'individual' %}YPT Individual Timers{% else %}Host-Synced Room{% endif %}
+        </span>
         {% if room.subject %}
         <span class="font-mono-num text-xs text-st-grey">{{ room.subject }}</span>
         {% endif %}
@@ -41,19 +44,34 @@
 
   <!-- Main Workspace -->
   <div class="grid lg:grid-cols-12 gap-6 items-start">
-    <!-- Left Column: Synced Timer + My Task -->
+    <!-- Left Column: Timer + My Task -->
     <div class="lg:col-span-7 space-y-6">
       <div class="st-card p-6 sm:p-8 dot-matrix">
+        {% if room.timer_style == 'synced' %}
+        <!-- Optional View Switcher for Synced Rooms so anyone can also turn on their own timer -->
+        <div class="flex justify-center mb-4">
+          <div class="inline-flex p-1 rounded-xl bg-white border border-st-border gap-1">
+            <button type="button" data-timer-scope="synced" class="px-3.5 py-1.5 rounded-lg text-xs font-mono-num font-semibold bg-st-black text-white transition">
+              Shared Room Timer
+            </button>
+            <button type="button" data-timer-scope="individual" class="px-3.5 py-1.5 rounded-lg text-xs font-mono-num font-semibold text-st-grey hover:text-st-black transition">
+              My Own Timer
+            </button>
+          </div>
+        </div>
+        {% endif %}
+
         <!-- Mode Selector -->
         <div class="flex justify-center">
-          <div class="inline-flex p-1 rounded-xl bg-st-bg border border-st-border gap-1">
-            <button type="button" data-room-mode="focus" class="room-mode-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition">Focus</button>
-            <button type="button" data-room-mode="short_break" class="room-mode-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition">Short Break</button>
-            <button type="button" data-room-mode="long_break" class="room-mode-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition">Long Break</button>
+          <div class="inline-flex flex-wrap justify-center p-1 rounded-xl bg-st-bg border border-st-border gap-1">
+            <button type="button" data-room-mode="focus" class="room-mode-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition">Focus</button>
+            <button type="button" data-room-mode="short_break" class="room-mode-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition">Short Break</button>
+            <button type="button" data-room-mode="long_break" class="room-mode-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition">Long Break</button>
+            <button type="button" data-room-mode="stopwatch" class="room-mode-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition {% if room.timer_style == 'synced' %}hidden{% endif %}">Stopwatch</button>
           </div>
         </div>
 
-        <!-- Circular Progress & Digital Countdown -->
+        <!-- Circular Progress & Digital Display -->
         <div class="relative w-64 h-64 sm:w-72 sm:h-72 mx-auto my-8 flex items-center justify-center">
           <svg class="w-full h-full -rotate-90" viewBox="0 0 264 264">
             <circle cx="132" cy="132" r="120" fill="white" stroke="#E2E2DC" stroke-width="6" />
@@ -61,14 +79,13 @@
           </svg>
           <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
             <span id="room-mode-label" class="font-mono-num text-[11px] uppercase tracking-widest text-st-grey">FOCUS SESSION</span>
-            <div id="room-timer-display" class="font-mono-num text-5xl sm:text-6xl font-bold tracking-tight mt-2 text-st-black">25:00</div>
-            <span id="room-round-label" class="font-mono-num text-xs text-st-grey mt-3">Round #{{ room.round_number }} &middot; {{ room.get_timer_status_display }}</span>
+            <div id="room-timer-display" class="font-mono-num text-4xl sm:text-5xl font-bold tracking-tight mt-2 text-st-black">25:00</div>
+            <span id="room-round-label" class="font-mono-num text-xs text-st-grey mt-3">My Timer &middot; Idle</span>
           </div>
         </div>
 
-        <!-- Host Controls / Guest Sync Status -->
-        {% if room.host_id == request.user.id %}
-        <div class="flex flex-wrap items-center justify-center gap-3">
+        <!-- Controls -->
+        <div id="room-controls-wrap" class="flex flex-wrap items-center justify-center gap-3">
           <button type="button" id="btn-room-start" class="px-8 py-3.5 rounded-xl bg-st-red text-white font-semibold text-sm hover:opacity-90 transition shadow-sm min-w-[140px]">
             Start Timer
           </button>
@@ -78,21 +95,23 @@
           <button type="button" id="btn-room-reset" class="px-4 py-3.5 rounded-xl bg-white border border-st-border text-sm font-medium hover:border-st-black transition">
             Reset
           </button>
+          <button type="button" id="btn-room-complete" class="hidden px-4 py-3.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:opacity-90 transition">
+            Finish &amp; Log
+          </button>
         </div>
-        {% else %}
-        <div class="text-center">
+
+        <div id="room-guest-sync-badge" class="hidden text-center">
           <span class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-st-border text-xs font-mono-num text-st-grey">
             <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            Synced live with host @{{ room.host.username }}
+            Synced live with host @{{ room.host.username }} &middot; Switch to "My Own Timer" above to run your own clock
           </span>
         </div>
-        {% endif %}
 
         <!-- My Focus Goal in This Room -->
         <form id="room-task-form" class="mt-8 pt-6 border-t border-st-border bg-white/90 rounded-xl p-4 flex flex-col sm:flex-row gap-2.5">
-          <input type="text" id="room-task-input" value="{{ member.current_task }}" maxlength="160" placeholder="What are you working on in this session?" class="st-input text-sm" />
+          <input type="text" id="room-task-input" value="{{ member.current_task }}" maxlength="160" placeholder="What subject/task are you studying?" class="st-input text-sm" />
           <button type="submit" class="px-4 py-2.5 rounded-xl bg-st-black text-white text-xs font-semibold hover:bg-st-red transition shrink-0">
-            Update Task
+            Update Subject
           </button>
         </form>
       </div>
@@ -124,7 +143,10 @@
     <div class="lg:col-span-5 space-y-6">
       <div class="st-card p-5 space-y-4">
         <div class="flex items-center justify-between">
-          <h2 class="font-display font-bold text-base">Studying Together</h2>
+          <div>
+            <h2 class="font-display font-bold text-base">Studying Together</h2>
+            <p class="text-[11px] text-st-grey">Live member timers &amp; subjects</p>
+          </div>
           <span id="room-online-count" class="font-mono-num text-xs text-st-grey">1 online</span>
         </div>
         <div id="room-members-list" class="space-y-2.5"></div>
@@ -169,6 +191,7 @@
 {
   "stateUrl": "{% url 'api_room_state' room.code %}",
   "timerUrl": "{% url 'api_room_timer' room.code %}",
+  "myTimerUrl": "{% url 'api_room_member_timer' room.code %}",
   "taskUrl": "{% url 'api_room_task' room.code %}",
   "inviteUrl": "{% url 'api_room_invite' room.code %}",
   "messageUrl": "{% url 'api_room_message' room.code %}",

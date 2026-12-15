@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -62,21 +63,28 @@ def register_view(request):
     if request.method == 'POST':
         form = RegisterForm(request.POST)
         if form.is_valid():
-            user = form.save()
-            major = form.cleaned_data.get('major_or_goal', '').strip()
-            if major:
-                user.profile.major_or_goal = major
-                user.profile.save(update_fields=['major_or_goal'])
-            Notification.objects.create(
-                recipient=user,
-                notification_type='system',
-                message='Welcome to Study Tracker! Set your weekly target and start your first Focus session.',
-            )
-            login(request, user)
-            messages.success(request, 'Account created! Welcome to Study Tracker.')
-            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
-                return redirect(next_url)
-            return redirect('dashboard')
+            try:
+                with transaction.atomic():
+                    user = form.save()
+                    major = form.cleaned_data.get('major_or_goal', '').strip()
+                    profile = user.profile
+                    if major:
+                        profile.major_or_goal = major
+                    profile.last_active_at = timezone.now()
+                    profile.save(update_fields=['major_or_goal', 'last_active_at'])
+                    Notification.objects.create(
+                        recipient=user,
+                        notification_type='system',
+                        message='Welcome to Study Tracker! Set your weekly target and start your first Focus session.',
+                    )
+            except IntegrityError:
+                form.add_error(None, 'This username or email was just registered. Please sign in instead.')
+            else:
+                login(request, user)
+                messages.success(request, 'Account created! Welcome to Study Tracker.')
+                if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                    return redirect(next_url)
+                return redirect('dashboard')
     else:
         form = RegisterForm()
     return render(request, 'registration/register.html', {'form': form, 'next': next_url})
@@ -86,7 +94,7 @@ def register_view(request):
 def dashboard_view(request):
     metrics = get_user_study_metrics(request.user)
     friends = get_friends_for_user(request.user)
-    studying_friends = [f for f in friends if f['profile'].is_studying]
+    studying_friends = [f for f in friends if f['live_status'] == 'studying']
     recent_sessions = StudySession.objects.filter(user=request.user).select_related('task')[:5]
     recent_notifications = Notification.objects.filter(recipient=request.user)[:4]
     active_tasks = Task.objects.filter(user=request.user, is_completed=False)[:4]
@@ -137,23 +145,39 @@ def pomodoro_view(request):
 @login_required
 @require_POST
 def api_timer_status(request):
-    """Toggle user's live studying status when timer starts/pauses/stops."""
+    """Toggle user's live studying/break status when timer starts/pauses/stops."""
     try:
         payload = json.loads(request.body.decode('utf-8'))
     except json.JSONDecodeError:
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
+    mode = str(payload.get('mode', 'focus')).strip()
     is_studying = bool(payload.get('is_studying', False))
+    is_break = bool(payload.get('is_break', False)) or (
+        bool(payload.get('is_active', False)) and mode in {'short_break', 'long_break'}
+    )
     subject = str(payload.get('subject', '')).strip()[:120]
     profile = request.user.profile
-    profile.is_studying = is_studying
-    profile.study_started_at = timezone.now() if is_studying else None
-    if subject:
-        profile.current_subject = subject
-    elif not is_studying:
-        profile.current_subject = ''
-    profile.save(update_fields=['is_studying', 'study_started_at', 'current_subject', 'last_active_at'])
-    return JsonResponse({'ok': True, 'is_studying': profile.is_studying})
+
+    if is_studying:
+        profile.is_studying = True
+        profile.live_status = 'studying'
+        profile.study_started_at = timezone.now()
+        if subject:
+            profile.current_subject = subject
+    elif is_break:
+        profile.is_studying = False
+        profile.live_status = 'break'
+        profile.study_started_at = timezone.now()
+    else:
+        profile.is_studying = False
+        profile.live_status = 'offline'
+        profile.study_started_at = None
+        if not subject:
+            profile.current_subject = ''
+
+    profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'current_subject', 'last_active_at'])
+    return JsonResponse({'ok': True, 'is_studying': profile.is_studying, 'live_status': profile.live_status})
 
 
 @login_required
@@ -200,8 +224,9 @@ def api_log_session(request):
             task.save(update_fields=['completed_pomodoros'])
 
     profile.is_studying = False
+    profile.live_status = 'offline'
     profile.study_started_at = None
-    profile.save(update_fields=['is_studying', 'study_started_at', 'last_active_at'])
+    profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
 
     metrics = get_user_study_metrics(request.user)
     return JsonResponse({
@@ -454,14 +479,22 @@ def friends_view(request):
     incoming_ids = {req.from_user_id for req in incoming_requests}
 
     excluded_ids = friend_ids | outgoing_ids | incoming_ids | {request.user.id}
-    suggestions = User.objects.exclude(id__in=excluded_ids).select_related('profile')
+    all_discover_qs = (
+        User.objects.exclude(id__in=excluded_ids)
+        .select_related('profile')
+        .order_by('-profile__last_active_at', '-last_login', '-date_joined')
+    )
+    discover_total_count = all_discover_qs.count()
+    suggestions = all_discover_qs
     if query:
         suggestions = suggestions.filter(
             Q(username__icontains=query)
             | Q(first_name__icontains=query)
             | Q(last_name__icontains=query)
+            | Q(profile__major_or_goal__icontains=query)
         )
 
+    studying_count = sum(1 for f in friends if f['live_status'] == 'studying')
     invite_url = request.build_absolute_uri(reverse('friend_connect', args=[request.user.username]))
 
     return render(
@@ -470,9 +503,11 @@ def friends_view(request):
         {
             'active_nav': 'friends',
             'friends': friends,
+            'studying_count': studying_count,
             'incoming_requests': incoming_requests,
             'outgoing_requests': outgoing_requests,
-            'suggestions': suggestions[:10],
+            'suggestions': list(suggestions),
+            'discover_total_count': discover_total_count,
             'query': query,
             'preset_nudges': PRESET_NUDGES,
             'invite_url': invite_url,
@@ -615,7 +650,10 @@ def friend_remove_view(request, user_id):
 @require_POST
 def send_nudge_view(request, user_id):
     target = get_object_or_404(User, id=user_id)
+    wants_json = request.headers.get('Accept', '').startswith('application/json') or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     if not are_friends(request.user, target):
+        if wants_json:
+            return JsonResponse({'ok': False, 'error': 'You can only nudge accepted friends.'}, status=403)
         messages.error(request, 'You can only nudge accepted friends.')
         return redirect('friends')
 
@@ -629,6 +667,8 @@ def send_nudge_view(request, user_id):
         message=f'{sender_name} nudged you: "{nudge_text[:180]}"',
         target_url=reverse('friends'),
     )
+    if wants_json:
+        return JsonResponse({'ok': True, 'message': f'Sent to @{target.username}!'})
     messages.success(request, f'Nudge sent to @{target.username}!')
     next_url = request.POST.get('next') or 'friends'
     return redirect(next_url)
@@ -666,23 +706,41 @@ def api_live_summary(request):
 
 @login_required
 def api_friends_live(request):
-    """Live snapshot of friends' studying status and pending request counts."""
+    """Live YPT snapshot of friends' studying/break status, running clock, and discovery count."""
     friends = get_friends_for_user(request.user)
-    incoming_count = Friendship.objects.filter(to_user=request.user, status='pending').count()
-    outgoing_count = Friendship.objects.filter(from_user=request.user, status='pending').count()
+    friend_ids = {f['user'].id for f in friends}
+    incoming_qs = Friendship.objects.filter(to_user=request.user, status='pending')
+    outgoing_qs = Friendship.objects.filter(from_user=request.user, status='pending')
+    incoming_count = incoming_qs.count()
+    outgoing_count = outgoing_qs.count()
+    excluded_ids = (
+        friend_ids
+        | set(outgoing_qs.values_list('to_user_id', flat=True))
+        | set(incoming_qs.values_list('from_user_id', flat=True))
+        | {request.user.id}
+    )
+    discover_count = User.objects.exclude(id__in=excluded_ids).count()
+
     return JsonResponse({
         'ok': True,
         'incoming_count': incoming_count,
         'outgoing_count': outgoing_count,
+        'discover_count': discover_count,
         'friends': [
             {
                 'user_id': f['user'].id,
-                'is_studying': f['profile'].is_studying,
-                'current_study_minutes': f['profile'].current_study_minutes(),
+                'rank': f['rank'],
+                'live_status': f['live_status'],
+                'is_studying': f['live_status'] == 'studying',
+                'study_started_at': f['study_started_at_iso'],
+                'current_study_minutes': max(1, f['current_study_seconds'] // 60) if f['live_status'] == 'studying' else 0,
+                'current_study_seconds': f['current_study_seconds'],
                 'current_subject': f['profile'].current_subject,
                 'today_minutes': f['today_minutes'],
+                'today_base_seconds': f['today_base_seconds'],
                 'daily_goal_minutes': f['daily_goal_minutes'],
                 'daily_pct': f['daily_pct'],
+                'current_streak': f['profile'].current_streak,
             }
             for f in friends
         ],
@@ -692,6 +750,22 @@ def api_friends_live(request):
 # ---------------------------------------------------------------------------
 # Shared Study Rooms ("Study With Friends")
 # ---------------------------------------------------------------------------
+
+def _get_or_create_room_member(room, user):
+    profile = user.profile
+    member, created = StudyRoomMember.objects.get_or_create(
+        room=room,
+        user=user,
+        defaults={
+            'last_seen_at': timezone.now(),
+            'focus_duration': profile.focus_duration,
+            'short_break_duration': profile.short_break_duration,
+            'long_break_duration': profile.long_break_duration,
+            'remaining_seconds_at_pause': profile.focus_duration * 60,
+        },
+    )
+    return member, created
+
 
 @login_required
 def rooms_view(request):
@@ -703,7 +777,7 @@ def rooms_view(request):
             if not room:
                 messages.error(request, f'No active study room found with code "{code}".')
                 return redirect('rooms')
-            _, created = StudyRoomMember.objects.get_or_create(room=room, user=request.user)
+            _, created = _get_or_create_room_member(room, request.user)
             if created:
                 StudyRoomMessage.objects.create(
                     room=room,
@@ -717,9 +791,10 @@ def rooms_view(request):
         if form.is_valid():
             room = form.save(commit=False)
             room.host = request.user
+            room.timer_style = form.cleaned_data.get('timer_style') or 'synced'
             room.remaining_seconds_at_pause = room.focus_duration * 60
             room.save()
-            StudyRoomMember.objects.create(room=room, user=request.user)
+            _get_or_create_room_member(room, request.user)
             StudyRoomMessage.objects.create(
                 room=room,
                 sender=request.user,
@@ -732,6 +807,7 @@ def rooms_view(request):
         profile = request.user.profile
         form = StudyRoomForm(
             initial={
+                'timer_style': 'individual',
                 'focus_duration': profile.focus_duration,
                 'short_break_duration': profile.short_break_duration,
                 'long_break_duration': profile.long_break_duration,
@@ -786,7 +862,7 @@ def room_respond_invite_view(request, invite_id):
     if decision == 'accept' and invite.room.is_active:
         invite.status = 'accepted'
         invite.save(update_fields=['status'])
-        _, created = StudyRoomMember.objects.get_or_create(room=invite.room, user=request.user)
+        _, created = _get_or_create_room_member(invite.room, request.user)
         if created:
             StudyRoomMessage.objects.create(
                 room=invite.room,
@@ -805,11 +881,7 @@ def room_respond_invite_view(request, invite_id):
 @login_required
 def room_detail_view(request, code):
     room = get_object_or_404(StudyRoom, code=code.upper(), is_active=True)
-    member, created = StudyRoomMember.objects.get_or_create(
-        room=room,
-        user=request.user,
-        defaults={'last_seen_at': timezone.now()},
-    )
+    member, created = _get_or_create_room_member(room, request.user)
     if not created:
         member.last_seen_at = timezone.now()
         member.save(update_fields=['last_seen_at'])
@@ -850,7 +922,7 @@ def api_room_state(request, code):
     if not room.is_active:
         return JsonResponse({'ok': False, 'closed': True, 'room_name': room.name})
 
-    member, _ = StudyRoomMember.objects.get_or_create(room=room, user=request.user)
+    member, _ = _get_or_create_room_member(room, request.user)
     member.last_seen_at = timezone.now()
     member.save(update_fields=['last_seen_at'])
 
@@ -891,10 +963,11 @@ def api_room_timer(request, code):
             if m.is_online(now=now) or m.user_id == request.user.id:
                 prof = m.user.profile
                 prof.is_studying = is_focus
-                prof.study_started_at = now if is_focus else None
+                prof.live_status = 'studying' if is_focus else 'break'
+                prof.study_started_at = now
                 if is_focus:
                     prof.current_subject = (m.current_task or room.subject or room.name)[:120]
-                prof.save(update_fields=['is_studying', 'study_started_at', 'current_subject', 'last_active_at'])
+                prof.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'current_subject', 'last_active_at'])
 
         StudyRoomMessage.objects.create(
             room=room,
@@ -910,10 +983,11 @@ def api_room_timer(request, code):
         room.remaining_seconds_at_pause = remaining
         room.save(update_fields=['timer_status', 'timer_started_at', 'remaining_seconds_at_pause'])
         for m in room.members.select_related('user__profile'):
-            if m.user.profile.is_studying:
+            if m.user.profile.is_studying or m.user.profile.live_status != 'offline':
                 m.user.profile.is_studying = False
+                m.user.profile.live_status = 'offline'
                 m.user.profile.study_started_at = None
-                m.user.profile.save(update_fields=['is_studying', 'study_started_at', 'last_active_at'])
+                m.user.profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
         StudyRoomMessage.objects.create(
             room=room,
             sender=request.user,
@@ -927,10 +1001,11 @@ def api_room_timer(request, code):
         room.remaining_seconds_at_pause = room.duration_seconds_for_mode()
         room.save(update_fields=['timer_status', 'timer_started_at', 'remaining_seconds_at_pause'])
         for m in room.members.select_related('user__profile'):
-            if m.user.profile.is_studying:
+            if m.user.profile.is_studying or m.user.profile.live_status != 'offline':
                 m.user.profile.is_studying = False
+                m.user.profile.live_status = 'offline'
                 m.user.profile.study_started_at = None
-                m.user.profile.save(update_fields=['is_studying', 'study_started_at', 'last_active_at'])
+                m.user.profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
         StudyRoomMessage.objects.create(
             room=room,
             sender=request.user,
@@ -961,6 +1036,184 @@ def api_room_timer(request, code):
 
 @login_required
 @require_POST
+def api_room_member_timer(request, code):
+    """Independent YPT-style personal timer controls for any member inside a StudyRoom."""
+    room = get_object_or_404(StudyRoom, code=code.upper(), is_active=True)
+    member, _ = _get_or_create_room_member(room, request.user)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8'))
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+
+    action = payload.get('action')
+    now = timezone.now()
+    profile = request.user.profile
+    member.last_seen_at = now
+
+    if action == 'start':
+        if member.timer_status == 'idle':
+            if member.timer_mode == 'stopwatch':
+                member.elapsed_seconds_at_pause = 0
+            else:
+                member.remaining_seconds_at_pause = member.duration_seconds_for_mode()
+        member.timer_status = 'running'
+        member.timer_started_at = now
+        member.save(
+            update_fields=[
+                'timer_status',
+                'timer_started_at',
+                'remaining_seconds_at_pause',
+                'elapsed_seconds_at_pause',
+                'last_seen_at',
+            ]
+        )
+
+        is_focus = member.timer_mode in {'focus', 'stopwatch'}
+        profile.is_studying = is_focus
+        profile.live_status = 'studying' if is_focus else 'break'
+        profile.study_started_at = now
+        if is_focus:
+            profile.current_subject = (member.current_task or room.subject or room.name)[:120]
+        profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'current_subject', 'last_active_at'])
+
+    elif action == 'pause':
+        secs = member.get_timer_seconds(now=now)
+        member.timer_status = 'paused'
+        member.timer_started_at = None
+        if member.timer_mode == 'stopwatch':
+            member.elapsed_seconds_at_pause = secs
+        else:
+            member.remaining_seconds_at_pause = secs
+        member.save(
+            update_fields=[
+                'timer_status',
+                'timer_started_at',
+                'remaining_seconds_at_pause',
+                'elapsed_seconds_at_pause',
+                'last_seen_at',
+            ]
+        )
+        profile.is_studying = False
+        profile.live_status = 'offline'
+        profile.study_started_at = None
+        profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
+
+    elif action == 'reset':
+        member.timer_status = 'idle'
+        member.timer_started_at = None
+        member.elapsed_seconds_at_pause = 0
+        member.remaining_seconds_at_pause = member.duration_seconds_for_mode()
+        member.save(
+            update_fields=[
+                'timer_status',
+                'timer_started_at',
+                'remaining_seconds_at_pause',
+                'elapsed_seconds_at_pause',
+                'last_seen_at',
+            ]
+        )
+        profile.is_studying = False
+        profile.live_status = 'offline'
+        profile.study_started_at = None
+        profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
+
+    elif action == 'switch_mode':
+        mode = payload.get('mode', 'focus')
+        if mode not in {'focus', 'short_break', 'long_break', 'stopwatch'}:
+            return JsonResponse({'error': 'Invalid mode'}, status=400)
+        member.timer_mode = mode
+        member.timer_status = 'idle'
+        member.timer_started_at = None
+        member.elapsed_seconds_at_pause = 0
+        member.remaining_seconds_at_pause = member.duration_seconds_for_mode(mode)
+        member.save(
+            update_fields=[
+                'timer_mode',
+                'timer_status',
+                'timer_started_at',
+                'remaining_seconds_at_pause',
+                'elapsed_seconds_at_pause',
+                'last_seen_at',
+            ]
+        )
+        profile.is_studying = False
+        profile.live_status = 'offline'
+        profile.study_started_at = None
+        profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
+
+    elif action == 'complete':
+        secs = member.get_timer_seconds(now=now)
+        logged = False
+        if member.timer_mode == 'stopwatch':
+            if secs >= 10:
+                mins = max(1, round(secs / 60))
+                subject = (member.current_task or room.subject or room.name)[:120]
+                StudySession.objects.create(
+                    user=request.user,
+                    session_type='focus',
+                    duration_minutes=mins,
+                    status='completed',
+                    subject=subject,
+                )
+                profile.record_study_day()
+                logged = True
+        elif member.timer_mode == 'focus':
+            planned = member.duration_seconds_for_mode('focus')
+            elapsed = max(0, planned - secs) if member.timer_status != 'idle' else planned
+            if elapsed >= 10 or secs == 0:
+                mins = max(1, round(elapsed / 60)) if secs > 0 else member.focus_duration
+                subject = (member.current_task or room.subject or room.name)[:120]
+                StudySession.objects.create(
+                    user=request.user,
+                    session_type='focus',
+                    duration_minutes=mins,
+                    status='completed',
+                    subject=subject,
+                )
+                profile.record_study_day()
+                logged = True
+        else:
+            planned = member.duration_seconds_for_mode(member.timer_mode)
+            if secs == 0 or (planned - secs) >= 10:
+                StudySession.objects.create(
+                    user=request.user,
+                    session_type=member.timer_mode,
+                    duration_minutes=member.duration_minutes_for_mode(member.timer_mode),
+                    status='completed',
+                    subject=(member.current_task or room.subject or room.name)[:120],
+                )
+                logged = True
+
+        member.timer_status = 'idle'
+        member.timer_started_at = None
+        member.elapsed_seconds_at_pause = 0
+        member.remaining_seconds_at_pause = member.duration_seconds_for_mode()
+        member.save(
+            update_fields=[
+                'timer_status',
+                'timer_started_at',
+                'remaining_seconds_at_pause',
+                'elapsed_seconds_at_pause',
+                'last_seen_at',
+            ]
+        )
+        profile.is_studying = False
+        profile.live_status = 'offline'
+        profile.study_started_at = None
+        profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
+
+        state = serialize_room_state(room, request.user)
+        state['logged'] = logged
+        return JsonResponse(state)
+    else:
+        return JsonResponse({'error': 'Invalid action'}, status=400)
+
+    return JsonResponse(serialize_room_state(room, request.user))
+
+
+@login_required
+@require_POST
 def api_room_task(request, code):
     room = get_object_or_404(StudyRoom, code=code.upper(), is_active=True)
     member = get_object_or_404(StudyRoomMember, room=room, user=request.user)
@@ -974,7 +1227,9 @@ def api_room_task(request, code):
     member.last_seen_at = timezone.now()
     member.save(update_fields=['current_task', 'last_seen_at'])
 
-    if room.timer_status == 'running' and room.timer_mode == 'focus':
+    if (room.timer_status == 'running' and room.timer_mode == 'focus') or (
+        member.timer_status == 'running' and member.timer_mode in {'focus', 'stopwatch'}
+    ):
         request.user.profile.current_subject = (task_text or room.subject or room.name)[:120]
         request.user.profile.save(update_fields=['current_subject', 'last_active_at'])
 
@@ -1081,8 +1336,9 @@ def api_room_complete(request, code):
     profile = request.user.profile
     profile.record_study_day()
     profile.is_studying = False
+    profile.live_status = 'offline'
     profile.study_started_at = None
-    profile.save(update_fields=['is_studying', 'study_started_at', 'last_active_at'])
+    profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
 
     member.last_logged_round = room.last_completed_round
     member.save(update_fields=['last_logged_round'])
@@ -1103,10 +1359,11 @@ def room_leave_view(request, code):
     room = get_object_or_404(StudyRoom, code=code.upper())
     StudyRoomMember.objects.filter(room=room, user=request.user).delete()
     profile = request.user.profile
-    if profile.is_studying:
+    if profile.is_studying or profile.live_status != 'offline':
         profile.is_studying = False
+        profile.live_status = 'offline'
         profile.study_started_at = None
-        profile.save(update_fields=['is_studying', 'study_started_at', 'last_active_at'])
+        profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
     if room.is_active:
         StudyRoomMessage.objects.create(
             room=room,
@@ -1127,10 +1384,11 @@ def room_close_view(request, code):
     room.timer_started_at = None
     room.save(update_fields=['is_active', 'timer_status', 'timer_started_at'])
     for m in room.members.select_related('user__profile'):
-        if m.user.profile.is_studying:
+        if m.user.profile.is_studying or m.user.profile.live_status != 'offline':
             m.user.profile.is_studying = False
+            m.user.profile.live_status = 'offline'
             m.user.profile.study_started_at = None
-            m.user.profile.save(update_fields=['is_studying', 'study_started_at', 'last_active_at'])
+            m.user.profile.save(update_fields=['is_studying', 'live_status', 'study_started_at', 'last_active_at'])
     messages.info(request, f'Closed study room "{room.name}".')
     return redirect('rooms')
 

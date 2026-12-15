@@ -17,26 +17,58 @@
   <div class="st-card w-full max-w-md p-6 sm:p-8 shadow-sm">
     <div class="mb-6">
       <h1 class="font-display text-2xl font-bold">Welcome back</h1>
-      <p class="text-sm text-st-grey mt-1">Sign in to continue your focus streak.</p>
+      <p class="text-sm text-st-grey mt-1">Sign in with your username or email to continue.</p>
     </div>
 
     {% if form.errors %}
-    <div class="mb-4 p-3 rounded-xl border border-st-red bg-red-50 text-xs text-st-black">
-      Invalid username or password. Please try again.
+    <div class="mb-4 p-3 rounded-xl border border-st-red bg-red-50 text-xs text-st-black space-y-1">
+      {% for error in form.non_field_errors %}
+      <p>{{ error }}</p>
+      {% empty %}
+      <p>Invalid username/email or password. Please try again.</p>
+      {% endfor %}
     </div>
     {% endif %}
 
-    <form method="post" class="space-y-4">
+    <form method="post" id="login-form" class="space-y-4">
       {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}" />{% endif %}
       <div>
-        <label for="id_username" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Username</label>
-        <input type="text" name="username" id="id_username" required autofocus class="st-input" placeholder="your_username" />
+        <label for="id_username" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Username or Email</label>
+        <input
+          type="text"
+          name="username"
+          id="id_username"
+          value="{{ form.username.value|default:'' }}"
+          required
+          autofocus
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+          autocomplete="username"
+          inputmode="email"
+          class="st-input"
+          placeholder="username or email@example.com"
+        />
       </div>
       <div>
         <label for="id_password" class="block text-xs font-mono-num uppercase tracking-wider text-st-grey mb-1.5">Password</label>
-        <input type="password" name="password" id="id_password" required class="st-input" placeholder="••••••••" />
+        <div class="relative">
+          <input
+            type="password"
+            name="password"
+            id="id_password"
+            required
+            autocomplete="current-password"
+            class="st-input pr-16"
+            placeholder="••••••••"
+          />
+          <button type="button" data-toggle-pw="id_password" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono-num text-st-grey hover:text-st-black px-1.5 py-1">
+            Show
+          </button>
+        </div>
       </div>
-      <button type="submit" class="w-full py-3 rounded-xl bg-st-black text-white font-semibold text-sm hover:bg-st-red transition">
+      <button type="submit" id="login-submit-btn" class="w-full py-3 rounded-xl bg-st-black text-white font-semibold text-sm hover:bg-st-red transition disabled:opacity-60">
         Sign In
       </button>
     </form>
@@ -47,4 +79,45 @@
     </p>
   </div>
 </div>
+
+<script>
+  (function () {
+    const form = document.getElementById('login-form');
+    const btn = document.getElementById('login-submit-btn');
+    const userInput = document.getElementById('id_username');
+
+    if (form && btn) {
+      let submitted = false;
+      form.addEventListener('submit', (e) => {
+        if (submitted) {
+          e.preventDefault();
+          return;
+        }
+        if (userInput) userInput.value = userInput.value.trim();
+        submitted = true;
+        btn.disabled = true;
+        btn.textContent = 'Signing in...';
+      });
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted) {
+          window.location.reload();
+        } else {
+          submitted = false;
+          btn.disabled = false;
+          btn.textContent = 'Sign In';
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-toggle-pw]').forEach((toggle) => {
+      toggle.addEventListener('click', () => {
+        const input = document.getElementById(toggle.dataset.togglePw);
+        if (!input) return;
+        const isPw = input.type === 'password';
+        input.type = isPw ? 'text' : 'password';
+        toggle.textContent = isPw ? 'Hide' : 'Show';
+      });
+    });
+  })();
+</script>
 {% endblock %}

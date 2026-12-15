@@ -138,13 +138,17 @@
               <span class="w-9 h-9 rounded-full bg-st-black text-white font-mono-num text-xs font-semibold flex items-center justify-center">
                 {{ f.profile.initials }}
               </span>
-              <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white {% if f.profile.is_studying %}bg-emerald-500{% else %}bg-zinc-400{% endif %}"></span>
+              <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white {% if f.live_status == 'studying' %}bg-emerald-500 animate-pulse{% elif f.live_status == 'break' %}bg-amber-400{% elif f.live_status == 'idle' %}bg-sky-500{% else %}bg-zinc-400{% endif %}"></span>
             </div>
             <div class="min-w-0">
               <p class="text-sm font-semibold truncate">{{ f.user.get_full_name|default:f.user.username }}</p>
               <p class="text-xs text-st-grey truncate">
-                {% if f.profile.is_studying %}
+                {% if f.live_status == 'studying' %}
                   Studying {{ f.profile.current_subject|default:"Focus" }} &middot; {{ f.profile.current_study_minutes }}m
+                {% elif f.live_status == 'break' %}
+                  On Break &middot; {{ f.today_minutes }}m today
+                {% elif f.live_status == 'idle' %}
+                  Online &middot; {{ f.today_minutes }}m today
                 {% else %}
                   Offline &middot; {{ f.today_minutes }}m today
                 {% endif %}
